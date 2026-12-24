@@ -1,2 +1,5 @@
 # Release builds made by scripts/build-test-release.sh
 /dist/
+
+# Save files written when the game runs from the repository
+/saves/

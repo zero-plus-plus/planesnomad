@@ -70,6 +70,48 @@ public final class DeckLibrary {
         }
     }
 
+    /**
+     * Adds (or replaces) a deck given as a card list, one entry per card ("Shock" or
+     * "Shock|10E"). Every {@link #get} builds a new deck from a copy of the list taken now, so a
+     * match never changes the list or another match's deck.
+     *
+     * @return cards in the list that the card database doesn't know (left out of the deck)
+     */
+    public List<String> put(String name, List<String> cards) {
+        List<String> copy = List.copyOf(cards);
+        List<String> unknown = new ArrayList<>();
+        List<String> lines = new ArrayList<>();
+        for (String c : copy) {
+            String card = c.contains("|") ? c.substring(0, c.indexOf('|')) : c;
+            if (db.getCard(card) == null) {
+                unknown.add(c);
+            } else {
+                lines.add("1 " + c);
+            }
+        }
+        List<String> finalLines = List.copyOf(lines);
+        decks.put(name, () -> {
+            Deck d = new Deck(name);
+            d.getMain().addAll(forge.deck.CardPool.fromCardList(finalLines));
+            return d;
+        });
+        return unknown;
+    }
+
+    /** The card list of a deck (one entry per card, "Name"), e.g. to start a run with it; empty if unknown. */
+    public List<String> cardList(String name) {
+        Deck d = get(name);
+        List<String> out = new ArrayList<>();
+        if (d != null) {
+            for (var e : d.getMain()) {
+                for (int i = 0; i < e.getValue(); i++) {
+                    out.add(e.getKey().getName());
+                }
+            }
+        }
+        return out;
+    }
+
     private Deck testDeck(String which, int side) {
         return TestMatches.create(which, db).getPlayers().get(side).getDeck();
     }

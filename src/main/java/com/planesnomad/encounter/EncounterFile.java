@@ -203,6 +203,8 @@ public final class EncounterFile {
         // Starting positions
         MatchSetup.Start enemyStart = MatchSetup.Start.NORMAL;
         MatchSetup.Start playerStart = MatchSetup.Start.NORMAL;
+        int playerLife = 0;
+        int playerGrit = 0;
         if (o.has("start")) {
             JsonObject st = object(o, "start");
             if (st != null) {
@@ -213,6 +215,13 @@ public final class EncounterFile {
                 }
                 enemyStart = start(st, "enemy", deckCounts, guarantees);
                 playerStart = start(st, "player", null, List.of());
+                JsonObject ps = st.has("player") ? object(st, "player") : null;
+                if (ps != null && ps.has("life")) {
+                    playerLife = integer(ps, "life", 0);
+                }
+                if (ps != null && ps.has("gritThreshold")) {
+                    playerGrit = integer(ps, "gritThreshold", 0);
+                }
             }
         }
         if (enemyStart == MatchSetup.Start.NORMAL && !guarantees.isEmpty()) {
@@ -288,7 +297,7 @@ public final class EncounterFile {
         MatchSetup.Side enemy = new MatchSetup.Side(name, MatchSetup.Controller.AI, deckName(name), life,
             effects, look, enemyStart);
         Encounter.Tier tier = TIERS.contains(tierName) ? Encounter.Tier.valueOf(tierName.toUpperCase(Locale.ROOT)) : Encounter.Tier.EASY;
-        return new Encounter(id, plane, tier, enemy, deckLines, firstPlayer, playerStart, barks, rewards, drops);
+        return new Encounter(id, plane, tier, enemy, deckLines, firstPlayer, playerStart, barks, rewards, drops, playerLife, playerGrit);
     }
 
     /** The deck name an encounter's deck is listed under in the deck library. */
@@ -309,9 +318,11 @@ public final class EncounterFile {
         if (s == null) {
             return MatchSetup.Start.NORMAL;
         }
+        boolean player = side.equals("player");
         for (String k : s.keySet()) {
-            if (!k.equals("hand") && !k.equals("battlefield")) {
-                problem(f + "." + k, "unknown setting (hand, battlefield)");
+            if (!List.of("hand", "battlefield", "inHand", "handSize").contains(k) && !(player && (k.equals("life") || k.equals("gritThreshold")))) {
+                problem(f + "." + k, "unknown setting (hand, battlefield, inHand, handSize"
+                    + (player ? ", life, gritThreshold)" : "; the enemy's life is enemy.life)"));
             }
         }
         List<String> hand = strings(s, "hand");
@@ -341,7 +352,20 @@ public final class EncounterFile {
                 problem(f + ".battlefield", "no card named \"" + b + "\" (tokens: token:<script>)");
             }
         }
-        return new MatchSetup.Start(hand, board, guarantees);
+        List<String> inHand = strings(s, "inHand");
+        for (String c : inHand) {
+            if (!cardExists(c)) {
+                problem(f + ".inHand", "no card named \"" + c + "\"");
+            }
+        }
+        if (!hand.isEmpty() && !inHand.isEmpty()) {
+            problem(f + ".inHand", "not used together with a preset hand (the preset hand is the whole hand)");
+        }
+        int handSize = integer(s, "handSize", 0);
+        if (7 + handSize < 0) {
+            problem(f + ".handSize", "would make the opening hand smaller than 0 cards");
+        }
+        return new MatchSetup.Start(hand, board, guarantees, inHand, handSize);
     }
 
     private String image(JsonObject im, String key) {

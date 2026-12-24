@@ -140,6 +140,39 @@ public final class FeatureTest {
                     && outcome[0].relics().isEmpty());
         });
 
+        // 4. The map: only the lit nodes can be picked; clicking one picks it; the side panels
+        //    are hidden between fights and come back for the fight.
+        SwingUtilities.invokeAndWait(() -> {
+            var lib = EncounterLibrary.load(forge.StaticData.instance().getCommonCards());
+            com.planesnomad.run.ActMap map = com.planesnomad.run.MapGenerator.generate("MAPTEST", 1,
+                com.planesnomad.run.RunFights.encounters(lib));
+            com.planesnomad.gui.ui.MatchView view = new com.planesnomad.gui.ui.MatchView(new FeatureShots.NoControls());
+            view.setSize(1280, 720);
+            view.rescale();
+            layoutTree(view);
+            java.util.List<com.planesnomad.run.ActMap.Node> picked = new java.util.ArrayList<>();
+            view.showMap(map, "", java.util.List.of(), n -> com.planesnomad.gui.ui.MapScreen.NodeLabel.NONE, picked::add);
+            layoutTree(view);
+            com.planesnomad.gui.ui.MapScreen ms = view.mapScreen();
+            java.util.Set<String> lit = ms.reachable();
+            check("At the start of an act the bottom floor is lit", !lit.isEmpty()
+                && map.floor(1).stream().allMatch(n -> lit.contains(n.id())) && lit.size() == map.floor(1).size());
+            check("Between fights: the side panels are hidden, the map is shown", view.isBetweenFights() && ms.isVisible());
+            ms.pick(map.boss().id());
+            check("A node that isn't lit can't be picked", picked.isEmpty() && ms.isVisible());
+            com.planesnomad.run.ActMap.Node first = map.floor(1).get(0);
+            java.awt.Point c = ms.center(first.id());
+            boolean onScreen = c != null && c.y > 0 && c.y < ms.getHeight();
+            if (onScreen) {
+                ms.dispatchEvent(new java.awt.event.MouseEvent(ms, java.awt.event.MouseEvent.MOUSE_PRESSED,
+                    System.currentTimeMillis(), 0, c.x, c.y, 1, false, java.awt.event.MouseEvent.BUTTON1));
+            }
+            check("The bottom floor is in view, and clicking a lit node picks it and closes the map",
+                onScreen && picked.size() == 1 && picked.get(0).id().equals(first.id()) && !ms.isVisible());
+            view.setBetweenFights(false);
+            check("A fight brings the side panels back", !view.isBetweenFights());
+        });
+
         System.out.println(failures == 0 ? "ALL FEATURE CHECKS PASSED" : failures + " FEATURE CHECK(S) FAILED");
         System.exit(failures == 0 ? 0 : 1);
     }

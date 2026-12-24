@@ -24,6 +24,7 @@ Folder contents:
   launcher.jar      checks for updates, then starts the game
   versions\         the installed game (current and previous version)
   current.txt       which version is in use
+  saves\            your profile and the run in progress (kept across updates)
   logs\             game.log from the last session
 
 To stop update checks, create an empty file named no-update-check.txt in this folder.

@@ -21,9 +21,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The persistent top bar: relics, consumable slots and lives on the left (meant to stay on
- * non-combat screens too), match status and viewer controls on the right, and a small
- * collapse button in the corner.
+ * The persistent top bar: relics, consumable slots and the run's grit, gold and floor on the
+ * left (meant to stay on non-combat screens too), match status and viewer controls on the right,
+ * and a small collapse button in the corner.
+ *
+ * Theme: colors {@code color.grit}, {@code color.gold}; optional pictures {@code icon.topbar.grit},
+ * {@code icon.topbar.gold} shown before the numbers.
  */
 public final class TopBar extends JPanel {
 
@@ -36,13 +39,35 @@ public final class TopBar extends JPanel {
         void newMatch();
     }
 
+    /** Consumable slots shown without a run (a test match); in a run, {@link RunInfo#consumableSlots}. */
     public static final int CONSUMABLE_SLOTS = 3;
+
+    /**
+     * The run's numbers shown in the bar (from the run, not the match).
+     *
+     * @param grit  grit left
+     * @param gold  gold
+     * @param act   act
+     * @param floor floor in the act
+     * @param items the run's relics and consumables to show instead of the match's (between fights,
+     *              e.g. right after taking a relic reward); null = the match's, with their states
+     * @param consumableSlots how many consumable slots the run has (relics can change it)
+     */
+    public record RunInfo(int grit, int gold, int act, int floor, List<RelicSnapshot> items, int consumableSlots) {
+        /** With the usual number of consumable slots. */
+        public RunInfo(int grit, int gold, int act, int floor, List<RelicSnapshot> items) {
+            this(grit, gold, act, floor, items, CONSUMABLE_SLOTS);
+        }
+    }
     private static final String[] SPEEDS = {"0.5x", "1x", "2x", "4x", "8x"};
 
     private final JPanel content = new JPanel(new BorderLayout());
     private final JPanel relicRow = row();
     private final List<RelicIcon> consumableSlots = new ArrayList<>();
-    private final JLabel lives = new JLabel();
+    private final JPanel slots = row();
+    private final JLabel grit = new JLabel();
+    private final JLabel gold = new JLabel();
+    private final JLabel floor = new JLabel();
     private final JLabel status = new JLabel();
     private final JButton pause = new com.planesnomad.gui.ui.theme.SkinButton("Pause");
     private final JButton step = new com.planesnomad.gui.ui.theme.SkinButton("Step");
@@ -61,16 +86,14 @@ public final class TopBar extends JPanel {
         JPanel left = row();
         left.add(relicRow);
         left.add(Box.createHorizontalStrut(Theme.px(16)));
-        JPanel slots = row();
-        for (int i = 0; i < CONSUMABLE_SLOTS; i++) {
-            RelicIcon slot = new RelicIcon(true);
-            slot.setRelic(null);
-            consumableSlots.add(slot);
-            slots.add(slot);
-        }
+        setSlotCount(CONSUMABLE_SLOTS);
         left.add(slots);
         left.add(Box.createHorizontalStrut(Theme.px(16)));
-        left.add(lives);
+        left.add(grit);
+        left.add(Box.createHorizontalStrut(Theme.px(12)));
+        left.add(gold);
+        left.add(Box.createHorizontalStrut(Theme.px(12)));
+        left.add(floor);
 
         JPanel right = row();
         // The status text takes the space left and shortens ("…", full text as tooltip) when
@@ -127,6 +150,25 @@ public final class TopBar extends JPanel {
         com.planesnomad.gui.ui.theme.Skin.paint((java.awt.Graphics2D) g, "topbar", 0, 0, getWidth(), getHeight());
     }
 
+    /** Shows this many consumable slots (empty ones as dashed outlines). */
+    private void setSlotCount(int n) {
+        if (n == consumableSlots.size()) {
+            return;
+        }
+        while (consumableSlots.size() < n) {
+            RelicIcon slot = new RelicIcon(true);
+            slot.setRelic(null);
+            slot.setOnClick(relicClick);
+            consumableSlots.add(slot);
+            slots.add(slot);
+        }
+        while (consumableSlots.size() > n) {
+            slots.remove(consumableSlots.remove(consumableSlots.size() - 1));
+        }
+        slots.revalidate();
+        slots.repaint();
+    }
+
     /** Left-click on a relic or consumable (while a person plays): receives its name. */
     private java.util.function.Consumer<String> relicClick;
 
@@ -161,8 +203,14 @@ public final class TopBar extends JPanel {
         setBorder(BorderFactory.createCompoundBorder(
             BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.PANEL_EDGE),
             BorderFactory.createEmptyBorder(pad, Theme.px(8), pad, Theme.px(4))));
-        lives.setFont(Theme.font(Font.BOLD, 15));
-        lives.setForeground(Theme.LIFE);
+        grit.setFont(Theme.font(Font.BOLD, 14));
+        grit.setForeground(Theme.GRIT);
+        grit.setIcon(themeIcon("topbar.grit"));
+        gold.setFont(Theme.font(Font.BOLD, 14));
+        gold.setForeground(Theme.GOLD);
+        gold.setIcon(themeIcon("topbar.gold"));
+        floor.setFont(Theme.font(Font.PLAIN, 12));
+        floor.setForeground(Theme.TEXT_DIM);
         status.setFont(Theme.font(Font.BOLD, 13));
         status.setForeground(Theme.TEXT);
         for (JComponent c : new JComponent[] {pause, step, speed, revealHand, newMatch}) {
@@ -185,13 +233,25 @@ public final class TopBar extends JPanel {
         }
     }
 
+    /** A theme's picture for a top-bar number, at text height; null if the theme has none. */
+    private static javax.swing.Icon themeIcon(String key) {
+        java.awt.image.BufferedImage img = com.planesnomad.gui.ui.theme.Skin.icon(key);
+        if (img == null) {
+            return null;
+        }
+        int h = Theme.px(18);
+        int w = Math.max(1, img.getWidth() * h / Math.max(1, img.getHeight()));
+        return new javax.swing.ImageIcon(img.getScaledInstance(w, h, java.awt.Image.SCALE_SMOOTH));
+    }
+
     /**
-     * @param runLives lives left in the run (no run layer yet, so the viewer passes a placeholder)
+     * @param run the run's grit, gold and floor; null when there is no run (a test match): hidden
      */
-    public void update(MatchSnapshot s, int runLives) {
+    /** @param s the match, or null between fights (only the run's part is shown) */
+    public void update(MatchSnapshot s, RunInfo run) {
         List<RelicSnapshot> relics = new ArrayList<>();
         List<RelicSnapshot> consumables = new ArrayList<>();
-        for (RelicSnapshot r : s.you().relics()) {
+        for (RelicSnapshot r : run != null && run.items() != null ? run.items() : s != null ? s.you().relics() : List.<RelicSnapshot>of()) {
             (r.kind() == Kind.CONSUMABLE ? consumables : relics).add(r);
         }
         relicRow.removeAll();
@@ -207,14 +267,25 @@ public final class TopBar extends JPanel {
             icon.setOnClick(relicClick);
             relicRow.add(icon);
         }
+        setSlotCount(Math.max(run != null ? run.consumableSlots() : CONSUMABLE_SLOTS, consumables.size()));
         for (int i = 0; i < consumableSlots.size(); i++) {
             consumableSlots.get(i).setRelic(i < consumables.size() ? consumables.get(i) : null);
         }
-        lives.setText("♥ " + runLives);
-        lives.setToolTipText("Lives left in this run");
+        grit.setVisible(run != null);
+        gold.setVisible(run != null);
+        floor.setVisible(run != null);
+        if (run != null) {
+            grit.setText("Grit " + run.grit());
+            grit.setToolTipText("Grit left in this run: dropping to half life costs 1 (never the last), losing a fight costs 1;"
+                + " at 0 the run ends. Losing to a boss ends it at once.");
+            gold.setText("Gold " + run.gold());
+            gold.setToolTipText("Gold");
+            floor.setText(run.floor() <= 0 ? "Act " + run.act() : "Act " + run.act() + " · Floor " + run.floor());
+            floor.setToolTipText("Where the run is");
+        }
 
-        String statusText = s.finished()
-            ? "Turn " + s.turn() + " · " + s.result()
+        String statusText = s == null ? ""
+            : s.finished() ? "Turn " + s.turn() + " · " + s.result()
             : "Turn " + s.turn() + " · " + s.activePlayer() + " · " + s.phase();
         if (!statusText.equals(status.getText())) {
             status.setText(statusText);
@@ -222,7 +293,12 @@ public final class TopBar extends JPanel {
             status.setPreferredSize(null);   // measure the new text (phase names differ in length)
             revalidate();
         }
-        newMatch.setEnabled(s.finished());
+        newMatch.setEnabled(s != null && s.finished());
+        // Between fights there is no match to pause, step or restart.
+        for (JComponent c : new JComponent[] {pause, step, speed, revealHand, newMatch}) {
+            c.setVisible(s != null);
+        }
+        status.setVisible(s != null);
         relicRow.revalidate();
         relicRow.repaint();
     }

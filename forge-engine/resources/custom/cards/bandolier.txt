@@ -1,0 +1,6 @@
+Name:Bandolier
+ManaCost:no cost
+Types:Artifact
+# Planesnomad TEST relic (passive): changes the run outside fights, not the rules. The run layer
+# reads its change from RelicCatalog (2 more consumable slots); this card only carries the text.
+Oracle:You can carry 2 more consumables.

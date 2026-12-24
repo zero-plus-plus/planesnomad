@@ -4,7 +4,6 @@ import com.planesnomad.match.MatchSetup;
 import forge.deck.CardPool;
 import forge.deck.Deck;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -22,10 +21,13 @@ import java.util.List;
  * @param barks       what the enemy says, and when
  * @param rewards     gold, card choice, relics for winning
  * @param drops       cards this enemy drops (to be added to the card rewards; not used yet)
+ * @param playerLife  more or less starting life for the player in this fight
+ * @param playerGritThreshold moves the player's grit threshold in this fight (added to the run's and relics')
  */
 public record Encounter(String id, String plane, Tier tier, MatchSetup.Side enemy, List<String> deckLines,
                         MatchSetup.FirstPlayer firstPlayer, MatchSetup.Start playerStart, List<Bark> barks,
-                        Rewards rewards, List<String> drops) {
+                        Rewards rewards, List<String> drops, int playerLife,
+                        int playerGritThreshold) {
 
     public enum Tier { EASY, HARD, ELITE, BOSS }
 
@@ -49,16 +51,12 @@ public record Encounter(String id, String plane, Tier tier, MatchSetup.Side enem
 
     /**
      * The match against this enemy with {@code you} on the bottom: the encounter's player start is
-     * added to yours (preset hand replaces yours if set; bonus permanents and guarantees add up).
+     * added to yours (preset hand replaces yours if set; bonus permanents, guarantees,
+     * starting-hand cards and hand-size changes add up) and its life change to your life.
      */
     public MatchSetup setup(MatchSetup.Side you) {
-        MatchSetup.Start mine = you.start();
-        List<String> board = new ArrayList<>(mine.battlefield());
-        board.addAll(playerStart.battlefield());
-        List<com.planesnomad.match.Guarantee> sure = new ArrayList<>(mine.guarantees());
-        sure.addAll(playerStart.guarantees());
-        MatchSetup.Start merged = new MatchSetup.Start(
-            playerStart.presetHand() ? playerStart.hand() : mine.hand(), board, sure);
-        return new MatchSetup(you.withStart(merged), enemy, firstPlayer);
+        MatchSetup.Side mine = playerLife == 0 ? you : new MatchSetup.Side(you.name(), you.controller(), you.deck(),
+            Math.max(1, you.startingLife() + playerLife), you.commandCards(), you.look(), you.start());
+        return new MatchSetup(mine.withStart(you.start().plus(playerStart)), enemy, firstPlayer);
     }
 }

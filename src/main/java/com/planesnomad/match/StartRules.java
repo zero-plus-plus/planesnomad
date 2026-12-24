@@ -81,7 +81,13 @@ public final class StartRules {
      */
     public Boolean keepHand(Player p) {
         MatchSetup.Side side = side(p);
-        if (side == null || !side.start().presetHand()) {
+        if (side == null) {
+            return null;
+        }
+        if (!side.start().presetHand()) {
+            if (!side.start().inHand().isEmpty()) {
+                seedHand(p, side.start().inHand());   // every hand offered, also after a mulligan
+            }
             return null;
         }
         if (handsDone.add(p.getId())) {
@@ -110,6 +116,60 @@ public final class StartRules {
             game.getAction().moveToHand(found, null);
         }
         p.shuffle(null);
+    }
+
+    /**
+     * Starting-hand cards: makes sure the drawn hand holds them, each in place of a drawn card
+     * (which goes back into the library). A card comes from the library if it's there, otherwise
+     * it is created for this match only. More starting cards than the hand size: the hand is
+     * just those cards. Then the player keeps or mulligans as usual.
+     */
+    private void seedHand(Player p, List<String> names) {
+        Game game = p.getGame();
+        List<Card> kept = new ArrayList<>();
+        boolean moved = false;
+        for (String name : names) {
+            Card already = null;
+            for (Card c : p.getCardsIn(ZoneType.Hand)) {
+                if (!kept.contains(c) && c.getName().equalsIgnoreCase(name)) {
+                    already = c;
+                    break;
+                }
+            }
+            if (already != null) {
+                kept.add(already);
+                continue;
+            }
+            Card card = null;
+            for (Card c : p.getCardsIn(ZoneType.Library)) {
+                if (c.getName().equalsIgnoreCase(name)) {
+                    card = c;
+                    break;
+                }
+            }
+            if (card == null) {
+                card = create(name, p, game);
+            }
+            if (card == null) {
+                problems.add(p.getName() + ": starting-hand card unknown: " + name);
+                continue;
+            }
+            Card out = null;
+            for (Card c : p.getCardsIn(ZoneType.Hand)) {
+                if (!kept.contains(c)) {
+                    out = c;
+                }
+            }
+            Card inHand = game.getAction().moveToHand(card, null);
+            kept.add(inHand != null ? inHand : card);
+            if (out != null) {
+                game.getAction().moveToLibrary(out, null);
+            }
+            moved = true;
+        }
+        if (moved) {
+            p.shuffle(null);
+        }
     }
 
     @Subscribe

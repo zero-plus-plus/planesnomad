@@ -1,0 +1,6 @@
+Name:Hearty Ration
+ManaCost:no cost
+Types:Artifact
+# Planesnomad TEST relic (passive): changes how fights start, not the rules. The run layer reads
+# its start change from RelicCatalog (2 more starting life); this card only carries the text.
+Oracle:You start each fight with 2 more life.

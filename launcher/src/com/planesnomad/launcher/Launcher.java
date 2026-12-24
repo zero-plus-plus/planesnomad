@@ -187,6 +187,8 @@ public final class Launcher {
                 cmd.add(opt);   // only harmless JVM settings are taken from the build
             }
         }
+        // Saves live next to launcher.jar, not in the version folder (replaced on every update).
+        cmd.add("-Dplanesnomad.saves=" + new File(root, "saves").getAbsolutePath());
         cmd.add("-cp");
         cmd.add("planesnomad.jar" + File.pathSeparator + "lib" + File.separator + "*");
         String main = launch.getProperty("main", "com.planesnomad.gui.MatchViewerApp").trim();

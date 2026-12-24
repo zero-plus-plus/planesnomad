@@ -41,6 +41,10 @@ files) every file is checked; mistakes are listed with the file and the field, e
 | `start.enemy.hand` | preset opening hand, **taken from the deck**; no mulligan | `["Island", "Counterspell"]` |
 | `start.enemy.battlefield` | bonus permanents from the start, **not** from the deck: card names or `token:<Forge token script>` | `["token:u_1_1_merfolk"]` |
 | `start.player.hand`, `start.player.battlefield` | the same for the player, for this fight only | |
+| `start.enemy.inHand`, `start.player.inHand` | cards in the opening hand **before the rest is drawn** (unlike `hand`, the rest of the hand is drawn and mulligans work as usual); taken from the deck if there, otherwise created for this fight only | `["Shock"]` |
+| `start.enemy.handSize`, `start.player.handSize` | more or fewer cards in the opening hand than 7 (also after a mulligan) | `-1` |
+| `start.player.life` | more or less starting life for the player in this fight (added to the run's) | `-2` |
+| `start.player.gritThreshold` | moves the player's grit threshold in this fight (half the starting life, rounded down, plus this): `2` = the player loses a grit 2 life sooner | `2` |
 | `barks` | what it says in a speech bubble by its portrait: `when` (`start`, `lifeBelowHalf`, `playerLifeBelowHalf`), `text`, `once` (default true) | `[{"when": "lifeBelowHalf", "text": "..."}]` |
 | `rewards` | for winning: `gold`, `cardChoices` (how many cards offered, pick one), `cardPool` (offered from), `relics` | `{"gold": 25, "cardChoices": 3, ...}` |
 | `drops` | cards it drops, to be added to the card rewards (not used yet) | `["Cursecatcher"]` |
