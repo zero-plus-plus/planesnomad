@@ -120,6 +120,7 @@ public final class RewardScreen extends JComponent {
     private final SkinButton skipButton = new SkinButton("Skip");
     private final SkinButton backButton = new SkinButton("Back");
     private Consumer<Outcome> onContinue = o -> { };
+    private Consumer<Reward> onTake = r -> { };
 
     public RewardScreen(CardPreview preview) {
         this.preview = preview;
@@ -153,7 +154,7 @@ public final class RewardScreen extends JComponent {
                     int i = indexAt(cardBoxes, e);
                     if (i >= 0) {
                         choosing.chosen = choosing.cards.get(i);
-                        choosing.claimed = true;
+                        take(choosing);
                         choosing = null;
                         preview.exit();
                         refresh();
@@ -169,7 +170,7 @@ public final class RewardScreen extends JComponent {
                     if (r.kind == Reward.Kind.CARDS) {
                         choosing = r;
                     } else {
-                        r.claimed = true;
+                        take(r);
                     }
                     refresh();
                 }
@@ -244,7 +245,7 @@ public final class RewardScreen extends JComponent {
             if (r.kind == Reward.Kind.CARDS) {
                 choosing = r;
             } else {
-                r.claimed = true;
+                take(r);
             }
             refresh();
         }
@@ -254,10 +255,24 @@ public final class RewardScreen extends JComponent {
     public void pickCard(int i) {
         if (choosing != null) {
             choosing.chosen = choosing.cards.get(i);
-            choosing.claimed = true;
+            take(choosing);
             choosing = null;
             refresh();
         }
+    }
+
+    /** Marks a reward taken and tells the listener at once (so the gold counter goes up on the click). */
+    private void take(Reward r) {
+        r.claimed = true;
+        onTake.accept(r);
+    }
+
+    /**
+     * Called the moment a reward is taken (gold or relic clicked, card picked; not for a skipped
+     * card reward), before Continue.
+     */
+    public void setOnTake(Consumer<Reward> listener) {
+        onTake = listener == null ? r -> { } : listener;
     }
 
     public Outcome outcome() {

@@ -1,0 +1,9 @@
+Name:Keepsake Mint
+ManaCost:no cost
+Types:Artifact
+# Planesnomad TEST relic (triggered): shows how a fight makes a lasting change to the run.
+# An Effect named "Permanent: <change>" is picked up by the run layer (FightLedger) and saved
+# when the next map node is chosen. Changes: see RunChange.parse (AddCard Shock, Gold 5, ...).
+T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Command | Execute$ TrigMint | TriggerDescription$ At the beginning of your upkeep, gain 5 gold (kept after this fight).
+SVar:TrigMint:DB$ Effect | Name$ Permanent: Gold 5 | Duration$ Permanent
+Oracle:At the beginning of your upkeep, gain 5 gold (kept after this fight).

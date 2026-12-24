@@ -102,6 +102,7 @@ All settings are listed with their built-in values in `themes/default/theme.prop
 - `icon.history.<kind>`: a picture replacing a history symbol (square, transparent background). Kinds: cast, ability, trigger, land, attack, block, death, exile, bounce, tokens, damage, gameEnd
 - `icon.collapse`, `icon.expand`: the top bar's arrow buttons
 - `icon.reward.gold`, `icon.reward.cards`: pictures for the gold and card rewards (default: a drawn coin, the offered cards fanned); `icon.reward.relic` is drawn behind a relic reward's own icon
+- `icon.topbar.grit`, `icon.topbar.gold`: small pictures before the run's grit and gold in the top bar (default: none, the numbers are text in `color.grit` / `color.gold`)
 - `icon.phase.<phase>`: the phase column's icons. Phases: upkeep, draw, main1, combatBegin, attackers, blockers, firstStrike, damage, combatEnd, main2, end, cleanup (firstStrike and cleanup only appear while they happen). Draw them in white or light colors: they are shown dim, gold (stop) or on the player's color (now)
 
 ## Checking a theme without the game window

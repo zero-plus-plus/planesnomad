@@ -35,6 +35,8 @@ public final class Theme {
     public static Color YOU = new Color(0x4F9D69);
     public static Color ENEMY = new Color(0xC4544B);
     public static Color LIFE = new Color(0xE0605A);
+    public static Color GRIT = new Color(0xD98C5F);
+    public static Color GOLD = new Color(0xE3B341);
 
     // Card states
     public static Color ATTACKING = new Color(0xFF6B4A);
@@ -81,6 +83,8 @@ public final class Theme {
         YOU = t.color("color.you", new Color(0x4F9D69));
         ENEMY = t.color("color.enemy", new Color(0xC4544B));
         LIFE = t.color("color.life", new Color(0xE0605A));
+        GRIT = t.color("color.grit", new Color(0xD98C5F));
+        GOLD = t.color("color.gold", new Color(0xE3B341));
         ATTACKING = t.color("color.attacking", new Color(0xFF6B4A));
         BLOCKING = t.color("color.blocking", new Color(0x58A6FF));
         DAMAGE = t.color("color.damage", new Color(0xFF3B30));

@@ -97,6 +97,28 @@ public final class FeatureShots {
             v.rewardScreen().pickCard(1);
             v.rewardScreen().clickRow(2);
         });
+
+        // 4. A run: grit, gold and floor in the top bar; taking gold raises the counter at once;
+        //    a lost fight's screen (no rewards).
+        render(out, "run-topbar", blocks, images, v -> v.setRunInfo(new com.planesnomad.gui.ui.TopBar.RunInfo(4, 25, 1, 2, null)));
+        render(out, "run-rewards", end, images, v -> {
+            int[] gold = {25};
+            java.util.List<com.planesnomad.gui.model.RelicSnapshot> items = new java.util.ArrayList<>(end.you().relics());
+            v.setRunInfo(new com.planesnomad.gui.ui.TopBar.RunInfo(5, gold[0], 1, 2, items));
+            v.showRewards("Victory!", "Merfolk of the Tide defeated",
+                RewardOffers.roll(EncounterLibrary.load(forge.StaticData.instance().getCommonCards()).get(com.planesnomad.match.Presets.FIRST_ENCOUNTER).rewards(), new Random(3)), o -> { });
+            v.rewardScreen().setOnTake(r -> {
+                if (r.kind == com.planesnomad.gui.ui.RewardScreen.Reward.Kind.GOLD) gold[0] += r.gold;
+                if (r.kind == com.planesnomad.gui.ui.RewardScreen.Reward.Kind.RELIC) items.add(r.relic);
+                v.setRunInfo(new com.planesnomad.gui.ui.TopBar.RunInfo(5, gold[0], 1, 2, items));
+            });
+            v.rewardScreen().clickRow(0);   // gold: the counter goes up now
+            v.rewardScreen().clickRow(2);   // relic: shown in the top bar now
+        });
+        render(out, "run-defeat", end, images, v -> {
+            v.setRunInfo(new com.planesnomad.gui.ui.TopBar.RunInfo(4, 25, 1, 2, null));
+            v.showRewards("Defeat", "Merfolk Tidecaller won. You lost 1 grit. 4 grit left.", List.of(), o -> { });
+        });
         System.exit(0);
     }
 

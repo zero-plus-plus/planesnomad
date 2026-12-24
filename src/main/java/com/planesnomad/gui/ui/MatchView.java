@@ -158,7 +158,8 @@ public final class MatchView extends JPanel {
     private Runnable onColumnChanged = () -> { };
 
     private MatchSnapshot last;
-    private int runLives = 3;
+    /** The run's grit, gold and floor for the top bar; null = no run (test match). */
+    private TopBar.RunInfo runInfo;
 
     public MatchView(TopBar.Controls controls) {
         super(new BorderLayout());
@@ -599,7 +600,7 @@ public final class MatchView extends JPanel {
         split.setDividerSize(Math.max(4, Theme.px(5)));
         dividerPlaced = false;   // keep the column's width in step with the scale
         if (last != null) {
-            topBar.update(last, runLives);
+            topBar.update(last, runInfo);
         }
         revalidate();
         repaint();
@@ -613,7 +614,7 @@ public final class MatchView extends JPanel {
         if (input != null) {
             refreshInput();
         }
-        topBar.update(s, runLives);
+        topBar.update(s, runInfo);
         enemyPanel.update(s.enemy());
         youPanel.update(s.you());
         board.update(s);
@@ -673,8 +674,12 @@ public final class MatchView extends JPanel {
         board.setPlaymats(on);
     }
 
-    public void setRunLives(int lives) {
-        runLives = lives;
+    /** The run's numbers for the top bar (null: no run). Must be called on the Swing thread. */
+    public void setRunInfo(TopBar.RunInfo info) {
+        runInfo = info;
+        if (last != null) {
+            topBar.update(last, runInfo);
+        }
     }
 
     /** The enemy says this line in a speech bubble by its portrait (null hides it). */

@@ -135,7 +135,7 @@ public final class ThemePack {
     // ------------------------------------------------------------------ checking a theme
 
     private static final java.util.Set<String> COLOR_KEYS = java.util.Set.of("table", "tableEnemy", "midline",
-        "panel", "panelEdge", "topbar", "text", "textDim", "accent", "you", "enemy", "life", "attacking",
+        "panel", "panelEdge", "topbar", "text", "textDim", "accent", "you", "enemy", "life", "grit", "gold", "attacking",
         "blocking", "damage", "relicGlow", "relicUsed");
     private static final java.util.Set<String> HISTORY_KINDS = java.util.Set.of("cast", "ability", "trigger",
         "land", "attack", "block", "death", "exile", "bounce", "tokens", "damage", "gameEnd");
@@ -167,7 +167,8 @@ public final class ThemePack {
                 "damage", "combatEnd", "main2", "end", "cleanup").contains(key.substring("icon.phase.".length()));
         }
         if (key.equals("icon.collapse") || key.equals("icon.expand")
-            || key.equals("icon.reward.gold") || key.equals("icon.reward.cards") || key.equals("icon.reward.relic")) {
+            || key.equals("icon.reward.gold") || key.equals("icon.reward.cards") || key.equals("icon.reward.relic")
+            || key.equals("icon.topbar.grit") || key.equals("icon.topbar.gold")) {
             return true;
         }
         if (key.equals("popup.padding") || key.equals("popup.sideBorder") || key.equals("prompt.padding")

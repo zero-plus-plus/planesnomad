@@ -11,7 +11,7 @@
 # Safety: every library comes from Maven Central over https and must match the SHA-256 in
 # build/dependencies.txt; the build stops on any mismatch. With RELEASE_SIGNING_KEY set, the
 # description is signed (Ed25519) for launchers that require signed builds.
-# RUN_TESTS=1 also runs the launcher and encounter tests before packaging.
+# RUN_TESTS=1 also runs the launcher, encounter, match-setup and run tests before packaging.
 set -euo pipefail
 
 VERSION="${1:?usage: build-test-release.sh <version>, e.g. test-build-12}"
@@ -66,6 +66,7 @@ if [[ "${RUN_TESTS:-0}" == "1" ]]; then
   java -Djava.awt.headless=true -cp "$WORK/launcher-test:$WORK/launcher-classes" com.planesnomad.launcher.LauncherTest
   java -Djava.awt.headless=true -Dplanesnomad.downloads=false -cp "$WORK/classes:$CP" com.planesnomad.encounter.EncounterTest
   java -Djava.awt.headless=true -Dplanesnomad.downloads=false -cp "$WORK/classes:$CP" com.planesnomad.match.MatchSetupTest
+  java -Djava.awt.headless=true -Dplanesnomad.downloads=false -cp "$WORK/classes:$CP" com.planesnomad.run.RunTest
 fi
 
 echo "== Assembling $VERSION"

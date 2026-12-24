@@ -10,3 +10,5 @@ Type=Custom
 3 C Tinker's Lens
 4 C Flask of Embers
 5 C Undertow Ward
+6 C Keepsake Mint
+7 C Hearty Ration

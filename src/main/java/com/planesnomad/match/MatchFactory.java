@@ -54,6 +54,9 @@ public final class MatchFactory {
         }
         RegisteredPlayer rp = new RegisteredPlayer(deck);
         rp.setStartingLife(s.startingLife());
+        if (s.start().handSize() != 0) {
+            rp.setStartingHand(Math.max(0, rp.getStartingHand() + s.start().handSize()));
+        }
         LobbyPlayer player = s.controller() == MatchSetup.Controller.PERSON && bridge != null
             ? new HumanLobbyPlayer(s.name(), bridge, stops).withStartRules(rules)
             : new SetupAiLobbyPlayer(s.name(), rules);
