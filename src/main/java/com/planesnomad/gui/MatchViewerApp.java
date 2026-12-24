@@ -660,7 +660,9 @@ public final class MatchViewerApp {
                 : "Consumable slots full (" + com.planesnomad.run.RunRules.consumableSlots(now) + ") - use or lose one first";
         });
         view.showRewards("Victory!", e.name() + " defeated" + (note == null ? "" : ". " + note),
-            RewardOffers.roll(e.rewards(), new java.util.Random()),
+            RewardOffers.roll(e.rewards(), forRun
+                ? com.planesnomad.run.RunRandom.of(run.saved().seed, com.planesnomad.run.RunRandom.REWARDS, run.saved().node)
+                : new java.util.Random()),
             forRun ? outcome -> nextNode() : outcome -> {
                 // No run layer yet: report what was taken. Later this goes into the run's state.
                 String took = outcome.gold() + " gold"
@@ -708,6 +710,13 @@ public final class MatchViewerApp {
         MatchRunner[] self = new MatchRunner[1];
         Match match;
         com.planesnomad.match.StartRules rules = new com.planesnomad.match.StartRules(setup);
+        boolean seeded = run != null && encounter != null
+            && setup.you().deck().equals(com.planesnomad.run.RunFights.deckName(setup.you().name()));
+        if (seeded) {
+            com.planesnomad.run.RunFights.seedFight(run.saved(), encounter);   // reloading gives the same shuffle
+        } else {
+            com.planesnomad.run.RunFights.unseedFight();
+        }
         try {
             match = com.planesnomad.match.MatchFactory.create(setup, db, decks, bridge,
                 (yours, phase) -> self[0] != null && self[0].isStop(yours, phase), rules);

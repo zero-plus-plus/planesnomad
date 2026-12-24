@@ -45,8 +45,10 @@ reported and left alone.
 ```
 
 - `deck` has one entry per card, so adding or removing a single copy is simple.
-- `seed` is stored now. Seeded random choices (Slay the Spire style, so reloading can't reroll
-  an outcome) come later.
+- `seed` drives every random choice in the run (`run/RunRandom.java`, Slay the Spire style).
+  The same seed, purpose and place always give the same result, so reloading can't reroll
+  anything: a node's rewards are fixed, the map is fixed, and a fight's opening shuffle and hands
+  are the same each time the node starts. A shared seed gives the same run.
 - `node` / `visitedNodes` are placeholders (`a<act>-f<floor>`) until the map exists.
 - `history` lists the fights, rewards, events and choices, each at the node where it happened.
 

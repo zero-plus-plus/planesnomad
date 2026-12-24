@@ -4,6 +4,7 @@ import com.google.common.eventbus.Subscribe;
 import com.planesnomad.ForgeEngine;
 import com.planesnomad.encounter.Encounter;
 import com.planesnomad.encounter.EncounterLibrary;
+import com.planesnomad.encounter.Rewards;
 import com.planesnomad.gui.engine.MatchRunner;
 import com.planesnomad.gui.model.CardSnapshot;
 import com.planesnomad.gui.model.MatchSnapshot;
@@ -50,6 +51,7 @@ public final class RunTest {
             endOfRun(dir.resolve("end"));
             gritRules(dir.resolve("grit"));
             consumableSlots(dir.resolve("consumables"));
+            randomness();
             fights(dir.resolve("fight"));
         } finally {
             deleteTree(dir);
@@ -326,6 +328,22 @@ public final class RunTest {
         check("A slot relic taken first makes room in the same node", s.current().consumables.size() == 4);
     }
 
+    // ------------------------------------------------------------------ seeded randomness
+
+    private static void randomness() {
+        long a = RunRandom.of("K7QW2M9PXA", RunRandom.REWARDS, "a1-f3").nextLong();
+        long b = RunRandom.of("K7QW2M9PXA", RunRandom.REWARDS, "a1-f3").nextLong();
+        check("Same seed, purpose and place: the same numbers (reloading can't reroll)", a == b);
+        check("Another node, purpose or seed: different numbers",
+            a != RunRandom.of("K7QW2M9PXA", RunRandom.REWARDS, "a1-f4").nextLong()
+                && a != RunRandom.of("K7QW2M9PXA", RunRandom.MAP, "a1-f3").nextLong()
+                && a != RunRandom.of("K7QW2M9PXA2", RunRandom.REWARDS, "a1-f3").nextLong());
+        var r1 = new Rewards(25, 3, List.of("Lightning Bolt", "Fireball", "Goblin King", "Shivan Dragon", "Incinerate",
+            "Shock", "Hill Giant"), List.of());
+        check("Card rewards for a node are the same every time it's loaded",
+            r1.rollCards(RunRandom.of("S", RunRandom.REWARDS, "a1-f2")).equals(r1.rollCards(RunRandom.of("S", RunRandom.REWARDS, "a1-f2"))));
+    }
+
     // ------------------------------------------------------------------ fights from the run
 
     private static void fights(Path dir) throws Exception {
@@ -423,6 +441,18 @@ public final class RunTest {
         check("The grit threshold is watched live: 11 for 22 life, reported once, always reached in a lost fight ("
             + thresholdOk + "/" + runs + ")", thresholdOk == runs);
 
+        // Seeded fights: starting the node again deals the same opening hands; another node doesn't.
+        List<List<String>> first = openingHands(db, decks, run, enc);
+        List<List<String>> again = openingHands(db, decks, run, enc);
+        RunState elsewhere = run.copy();
+        elsewhere.node = "a1-f7";
+        List<List<String>> other = openingHands(db, decks, elsewhere, enc);
+        System.out.println("    seeded opening hands: " + first + " / again " + again + " / other node " + other);
+        check("A seeded fight deals the same opening hands when the node is started again", first.equals(again)
+            && !first.get(0).isEmpty());
+        check("...and different ones at another node", !first.equals(other));
+        RunFights.unseedFight();
+
         int goldBefore = session.saved().gold;
         RunState expected = session.current();
         session.enterNextFloor("a1-f2-n0");
@@ -430,6 +460,40 @@ public final class RunTest {
         check("After the next node: the run's gold went up by the fight's lasting gold, the consumable is gone, the deck is the same 60",
             saved.gold > goldBefore && saved.gold == expected.gold && saved.consumables.isEmpty() && saved.deck.size() == 60
                 && saved.deck.equals(starter));
+    }
+
+    /** Both players' opening hands (as dealt, sorted) in a seeded AI-vs-AI fight of the run's current node. */
+    private static List<List<String>> openingHands(CardDb db, DeckLibrary decks, RunState run, Encounter enc)
+            throws InterruptedException {
+        MatchSetup setup = RunFights.setup(run, enc, "You", Presets.encounterPlayer().look(), decks);
+        setup = setup.withYou(setup.you().withController(MatchSetup.Controller.AI));
+        RunFights.seedFight(run, enc);
+        StartRules rules = new StartRules(setup);
+        List<List<String>> hands = new ArrayList<>();
+        MatchRunner[] self = new MatchRunner[1];
+        MatchRunner r = new MatchRunner(MatchFactory.create(setup, db, decks, null, (y, p) -> false, rules),
+            setup.you().name(), setup.enemy().name(), setup.you().look(), setup.enemy().look(), snap -> { });
+        self[0] = r;
+        r.setNoDelay(true);
+        r.setBeforeStart(game -> {
+            rules.install(game);
+            game.subscribeToEvents(new Object() {
+                @Subscribe
+                public void on(GameEvent e) {
+                    if (e instanceof GameEventTurnBegan && hands.isEmpty()) {
+                        for (Player p : game.getRegisteredPlayers()) {
+                            List<String> h = new ArrayList<>(p.getCardsIn(ZoneType.Hand).stream().map(Card::getName).toList());
+                            Collections.sort(h);
+                            hands.add(h);
+                        }
+                        self[0].stop();
+                    }
+                }
+            });
+        });
+        r.start();
+        r.join();
+        return hands;
     }
 
     /**

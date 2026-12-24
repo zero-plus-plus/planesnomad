@@ -59,6 +59,21 @@ public final class RunFights {
         return e.setup(playerSide(run, name, look, decks).side());
     }
 
+    /**
+     * Seeds the game engine's randomness for this node's fight (shuffles, coin flips, the AI's
+     * random picks): starting the node again gives the same opening shuffle and hands. Call it
+     * before creating the match. (What happens later can still differ when the player plays
+     * differently, as in Slay the Spire.)
+     */
+    public static void seedFight(RunState run, Encounter e) {
+        forge.util.MyRandom.setRandom(RunRandom.of(run.seed, RunRandom.FIGHT, run.node, e == null ? "" : e.id()));
+    }
+
+    /** Unseeded engine randomness again (test matches outside a run). */
+    public static void unseedFight() {
+        forge.util.MyRandom.setRandom(new java.util.Random());
+    }
+
     /** The player's grit-threshold change for a fight: the run's, its relics' and the encounter's. */
     public static int gritThresholdOffset(RunState run, Encounter e) {
         return modifiers(run).gritThresholdOffset() + (e == null ? 0 : e.playerGritThreshold());
