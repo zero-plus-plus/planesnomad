@@ -11,7 +11,7 @@ import java.util.List;
 
 /**
  * Builds a fight from the run. The fight gets COPIES: a deck built from the run's card list,
- * and the names of its relics and potions. Whatever happens in the fight (an enemy shuffling
+ * and the names of its relics and consumables. Whatever happens in the fight (an enemy shuffling
  * cards into your library, a relic used up) stays in the fight; only {@link RunChange}s (see
  * {@link FightLedger}) reach the run, and only when the next node is chosen.
  */
@@ -37,7 +37,7 @@ public final class RunFights {
 
     /**
      * The player's side of the table for a fight: the run's deck (a copy, registered in
-     * {@code decks}), life and start from {@link #modifiers}, relics and potions in the command zone.
+     * {@code decks}), life and start from {@link #modifiers}, relics and consumables in the command zone.
      *
      * @return the side, and the deck entries the card database doesn't know (left out)
      */
@@ -45,7 +45,7 @@ public final class RunFights {
         List<String> unknown = decks.put(deckName(name), run.deck);
         StartModifiers m = modifiers(run);
         List<String> command = new ArrayList<>(run.relics);
-        command.addAll(run.potions);
+        command.addAll(run.consumables);
         MatchSetup.Start start = new MatchSetup.Start(List.of(), m.battlefield(), List.of(), m.hand(), m.handSize());
         MatchSetup.Side side = new MatchSetup.Side(name, MatchSetup.Controller.PERSON, deckName(name),
             Math.max(1, BASE_LIFE + m.life()), command, look, start);
@@ -59,8 +59,13 @@ public final class RunFights {
         return e.setup(playerSide(run, name, look, decks).side());
     }
 
-    /** True for a potion / consumable (kept in the run's potions, not its relics). */
-    public static boolean isPotion(String name) {
+    /** The player's grit-threshold change for a fight: the run's, its relics' and the encounter's. */
+    public static int gritThresholdOffset(RunState run, Encounter e) {
+        return modifiers(run).gritThresholdOffset() + (e == null ? 0 : e.playerGritThreshold());
+    }
+
+    /** True for a consumable (kept in the run's consumables, not its relics). */
+    public static boolean isConsumable(String name) {
         return RelicCatalog.find(name).map(i -> i.kind() == com.planesnomad.gui.model.RelicSnapshot.Kind.CONSUMABLE)
             .orElse(false);
     }

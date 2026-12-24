@@ -204,6 +204,7 @@ public final class EncounterFile {
         MatchSetup.Start enemyStart = MatchSetup.Start.NORMAL;
         MatchSetup.Start playerStart = MatchSetup.Start.NORMAL;
         int playerLife = 0;
+        int playerGrit = 0;
         if (o.has("start")) {
             JsonObject st = object(o, "start");
             if (st != null) {
@@ -217,6 +218,9 @@ public final class EncounterFile {
                 JsonObject ps = st.has("player") ? object(st, "player") : null;
                 if (ps != null && ps.has("life")) {
                     playerLife = integer(ps, "life", 0);
+                }
+                if (ps != null && ps.has("gritThreshold")) {
+                    playerGrit = integer(ps, "gritThreshold", 0);
                 }
             }
         }
@@ -293,7 +297,7 @@ public final class EncounterFile {
         MatchSetup.Side enemy = new MatchSetup.Side(name, MatchSetup.Controller.AI, deckName(name), life,
             effects, look, enemyStart);
         Encounter.Tier tier = TIERS.contains(tierName) ? Encounter.Tier.valueOf(tierName.toUpperCase(Locale.ROOT)) : Encounter.Tier.EASY;
-        return new Encounter(id, plane, tier, enemy, deckLines, firstPlayer, playerStart, barks, rewards, drops, playerLife);
+        return new Encounter(id, plane, tier, enemy, deckLines, firstPlayer, playerStart, barks, rewards, drops, playerLife, playerGrit);
     }
 
     /** The deck name an encounter's deck is listed under in the deck library. */
@@ -316,9 +320,9 @@ public final class EncounterFile {
         }
         boolean player = side.equals("player");
         for (String k : s.keySet()) {
-            if (!List.of("hand", "battlefield", "inHand", "handSize").contains(k) && !(player && k.equals("life"))) {
+            if (!List.of("hand", "battlefield", "inHand", "handSize").contains(k) && !(player && (k.equals("life") || k.equals("gritThreshold")))) {
                 problem(f + "." + k, "unknown setting (hand, battlefield, inHand, handSize"
-                    + (player ? ", life)" : "; the enemy's life is enemy.life)"));
+                    + (player ? ", life, gritThreshold)" : "; the enemy's life is enemy.life)"));
             }
         }
         List<String> hand = strings(s, "hand");

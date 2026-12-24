@@ -12,3 +12,4 @@ Type=Custom
 5 C Undertow Ward
 6 C Keepsake Mint
 7 C Hearty Ration
+8 C Bandolier

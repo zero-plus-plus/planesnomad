@@ -26,8 +26,14 @@ public final class RunSession {
     private Profile profile;
     private RunState saved;
     private final List<RunChange> pending = new ArrayList<>();
-    private GritRule gritRule = GritRule.LOSE_ONE_ON_DEFEAT;
+    private GritRule gritRule = GritRule.STANDARD;
     private boolean fightRecorded;
+    /** The grit threshold was reached in this node's fight (its grit loss is pending). */
+    private boolean thresholdRecorded;
+    /** Grit gained or lost in this node's fight (threshold and result). */
+    private int fightGrit;
+    /** The result of this node's fight, for {@link #isOver} (a lost boss fight ends the run). */
+    private GritRule.FightResult lastFight;
 
     private RunSession(SaveStore store, Profile profile, RunState saved) {
         this.store = store;
@@ -41,11 +47,11 @@ public final class RunSession {
      * @param seed seed code; empty = a new random one
      */
     public record NewRun(String character, String seed, int grit, int gold, List<String> deck,
-                         List<String> relics, List<String> potions) {
+                         List<String> relics, List<String> consumables) {
         public NewRun {
             deck = deck == null ? List.of() : List.copyOf(deck);
             relics = relics == null ? List.of() : List.copyOf(relics);
-            potions = potions == null ? List.of() : List.copyOf(potions);
+            consumables = consumables == null ? List.of() : List.copyOf(consumables);
         }
     }
 
@@ -59,7 +65,7 @@ public final class RunSession {
         run.gold = setup.gold();
         run.deck.addAll(setup.deck());
         run.relics.addAll(setup.relics());
-        run.potions.addAll(setup.potions());
+        run.consumables.addAll(setup.consumables());
         run.history.add(new RunEvent(run.act, run.floor, run.node, "start",
             "Started a run" + (run.character.isEmpty() ? "" : " as " + run.character) + " (seed " + run.seed + ")"));
         store.saveRun(run);
@@ -133,41 +139,72 @@ public final class RunSession {
         pending.addAll(changes);
     }
 
+    /** The life at or below which the player loses a grit in a fight starting at this life. */
+    public int gritThreshold(int startingLife, int offset) {
+        return gritRule.threshold(startingLife, offset);
+    }
+
     /**
-     * A fight in this node ended: notes the result, applies the {@link GritRule}, and adds the
-     * lasting changes the fight made (cards that say "permanently", potions used, ...).
-     * Only the first call per node counts (e.g. the end screen shown twice).
+     * The player's life reached the grit threshold in this node's fight (called the moment it
+     * happens, so the top bar shows it): costs grit by the {@link GritRule}. Only once per node;
+     * healing afterwards gives nothing back.
      *
-     * @return the grit change
+     * @return the grit change (0 if already counted, or if it would take the last grit)
      */
-    public int fightEnded(GritRule.FightResult result, List<RunChange> fromFight) {
-        if (fightRecorded) {
+    public int thresholdReached() {
+        if (thresholdRecorded || fightRecorded) {
             return 0;
         }
-        fightRecorded = true;
-        pending.add(new RunChange.Note("fight", (result.won() ? "Won against " : "Lost to ") + result.enemy()
-            + " (" + result.endLife() + "/" + result.startingLife() + " life)"));
-        pending.addAll(fromFight);
-        int grit = gritRule.gritChange(result);
+        thresholdRecorded = true;
+        int grit = gritRule.atThreshold(current().grit);
+        pending.add(new RunChange.Note("fight", "Dropped to half life" + (grit == 0 ? " (the last grit is kept)" : "")));
         if (grit != 0) {
             pending.add(new RunChange.Grit(grit));
         }
+        fightGrit += grit;
         return grit;
     }
 
+    /**
+     * A fight in this node ended: the threshold loss (if not counted yet), the result's grit by
+     * the {@link GritRule}, and the lasting changes the fight made (cards that say
+     * "permanently", consumables used, ...). Only the first call per node counts.
+     *
+     * @return all grit gained or lost in this fight (threshold and result)
+     */
+    public int fightEnded(GritRule.FightResult result, List<RunChange> fromFight) {
+        if (fightRecorded) {
+            return fightGrit;
+        }
+        if (result.thresholdReached()) {
+            thresholdReached();
+        }
+        fightRecorded = true;
+        lastFight = result;
+        pending.add(new RunChange.Note("fight", (result.won() ? "Won against " : "Lost to ") + result.enemy()
+            + (result.boss() ? " (boss)" : "") + " (" + result.endLife() + "/" + result.startingLife() + " life)"));
+        pending.addAll(fromFight);
+        int grit = gritRule.atEnd(result);
+        if (grit != 0) {
+            pending.add(new RunChange.Grit(grit));
+        }
+        fightGrit += grit;
+        return fightGrit;
+    }
+
     /** Rewards picked on the reward screen. */
-    public void rewardsTaken(int gold, List<String> cards, List<String> relics, List<String> potions) {
+    public void rewardsTaken(int gold, List<String> cards, List<String> relics, List<String> consumables) {
         if (gold != 0) {
             pending.add(new RunChange.Gold(gold));
         }
         cards.forEach(c -> pending.add(new RunChange.AddCard(c)));
         relics.forEach(r -> pending.add(new RunChange.AddRelic(r)));
-        potions.forEach(p -> pending.add(new RunChange.AddPotion(p)));
+        consumables.forEach(p -> pending.add(new RunChange.AddConsumable(p)));
     }
 
-    /** True when the run has ended by the grit rule (with this node's changes counted). */
+    /** True when the run has ended by the grit rule (with this node's changes and fight counted). */
     public boolean isOver() {
-        return gritRule.runOver(current());
+        return gritRule.runOver(current(), lastFight);
     }
 
     /**
@@ -193,7 +230,14 @@ public final class RunSession {
     /** Save and quit: this node's changes are dropped; loading starts the node again. */
     public void discardPending() {
         pending.clear();
+        resetNode();
+    }
+
+    private void resetNode() {
         fightRecorded = false;
+        thresholdRecorded = false;
+        fightGrit = 0;
+        lastFight = null;
     }
 
     /**
@@ -216,12 +260,16 @@ public final class RunSession {
     private RunState commitPending() {
         RunState next = saved.copy();
         for (RunChange c : pending) {
+            String detail = c.describe();
+            if (c instanceof RunChange.AddConsumable p && !RunRules.roomForConsumable(next)) {
+                detail = "No room for consumable " + p.consumable() + " (all " + RunRules.consumableSlots(next) + " slots full)";
+            }
             c.apply(next, profile);
             String kind = c instanceof RunChange.Note n ? n.kind() : "change";
-            next.history.add(new RunEvent(saved.act, saved.floor, saved.node, kind, c.describe()));
+            next.history.add(new RunEvent(saved.act, saved.floor, saved.node, kind, detail));
         }
         pending.clear();
-        fightRecorded = false;
+        resetNode();
         return next;
     }
 }

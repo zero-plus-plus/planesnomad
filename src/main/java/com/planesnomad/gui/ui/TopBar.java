@@ -39,6 +39,7 @@ public final class TopBar extends JPanel {
         void newMatch();
     }
 
+    /** Consumable slots shown without a run (a test match); in a run, {@link RunInfo#consumableSlots}. */
     public static final int CONSUMABLE_SLOTS = 3;
 
     /**
@@ -48,15 +49,22 @@ public final class TopBar extends JPanel {
      * @param gold  gold
      * @param act   act
      * @param floor floor in the act
-     * @param items the run's relics and potions to show instead of the match's (between fights,
+     * @param items the run's relics and consumables to show instead of the match's (between fights,
      *              e.g. right after taking a relic reward); null = the match's, with their states
+     * @param consumableSlots how many consumable slots the run has (relics can change it)
      */
-    public record RunInfo(int grit, int gold, int act, int floor, List<RelicSnapshot> items) { }
+    public record RunInfo(int grit, int gold, int act, int floor, List<RelicSnapshot> items, int consumableSlots) {
+        /** With the usual number of consumable slots. */
+        public RunInfo(int grit, int gold, int act, int floor, List<RelicSnapshot> items) {
+            this(grit, gold, act, floor, items, CONSUMABLE_SLOTS);
+        }
+    }
     private static final String[] SPEEDS = {"0.5x", "1x", "2x", "4x", "8x"};
 
     private final JPanel content = new JPanel(new BorderLayout());
     private final JPanel relicRow = row();
     private final List<RelicIcon> consumableSlots = new ArrayList<>();
+    private final JPanel slots = row();
     private final JLabel grit = new JLabel();
     private final JLabel gold = new JLabel();
     private final JLabel floor = new JLabel();
@@ -78,13 +86,7 @@ public final class TopBar extends JPanel {
         JPanel left = row();
         left.add(relicRow);
         left.add(Box.createHorizontalStrut(Theme.px(16)));
-        JPanel slots = row();
-        for (int i = 0; i < CONSUMABLE_SLOTS; i++) {
-            RelicIcon slot = new RelicIcon(true);
-            slot.setRelic(null);
-            consumableSlots.add(slot);
-            slots.add(slot);
-        }
+        setSlotCount(CONSUMABLE_SLOTS);
         left.add(slots);
         left.add(Box.createHorizontalStrut(Theme.px(16)));
         left.add(grit);
@@ -146,6 +148,25 @@ public final class TopBar extends JPanel {
     @Override
     protected void paintComponent(java.awt.Graphics g) {
         com.planesnomad.gui.ui.theme.Skin.paint((java.awt.Graphics2D) g, "topbar", 0, 0, getWidth(), getHeight());
+    }
+
+    /** Shows this many consumable slots (empty ones as dashed outlines). */
+    private void setSlotCount(int n) {
+        if (n == consumableSlots.size()) {
+            return;
+        }
+        while (consumableSlots.size() < n) {
+            RelicIcon slot = new RelicIcon(true);
+            slot.setRelic(null);
+            slot.setOnClick(relicClick);
+            consumableSlots.add(slot);
+            slots.add(slot);
+        }
+        while (consumableSlots.size() > n) {
+            slots.remove(consumableSlots.remove(consumableSlots.size() - 1));
+        }
+        slots.revalidate();
+        slots.repaint();
     }
 
     /** Left-click on a relic or consumable (while a person plays): receives its name. */
@@ -245,6 +266,7 @@ public final class TopBar extends JPanel {
             icon.setOnClick(relicClick);
             relicRow.add(icon);
         }
+        setSlotCount(Math.max(run != null ? run.consumableSlots() : CONSUMABLE_SLOTS, consumables.size()));
         for (int i = 0; i < consumableSlots.size(); i++) {
             consumableSlots.get(i).setRelic(i < consumables.size() ? consumables.get(i) : null);
         }

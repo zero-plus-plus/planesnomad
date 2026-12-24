@@ -32,7 +32,7 @@ import java.awt.Dimension;
  * "play" (or "play-unlimited", "play-mixed"): you play the bottom deck yourself against the AI.
  * "encounter [id]" (or "run"): you fight an encounter from data/encounters (default
  * lorwyn/easy/merfolk-tidecaller) as part of a run: the saved run continues (saves/run.json), or a
- * new one starts with the red starter deck. Your deck, relics and potions come from the run; the
+ * new one starts with the red starter deck. Your deck, relics and consumables come from the run; the
  * reward screen adds to it, and Continue moves to the next node (and saves).
  * "boards" shows the stress-test boards instead of a match (e.g. Krenko with 200 goblins),
  * frozen, to try piles and the right-click menu; the "Test boards" menu switches between them.
@@ -421,18 +421,18 @@ public final class MatchViewerApp {
             decks = new com.planesnomad.match.DeckLibrary(db);
         }
         java.util.List<String> relics = new java.util.ArrayList<>();
-        java.util.List<String> potions = new java.util.ArrayList<>();
+        java.util.List<String> consumables = new java.util.ArrayList<>();
         if (testRelics) {
             for (String r : java.util.List.of(com.planesnomad.RelicTest.PASSIVE, com.planesnomad.RelicTest.TRIGGERED,
                     com.planesnomad.RelicTest.ACTIVATED, com.planesnomad.RelicTest.CONSUMABLE, "Keepsake Mint", "Hearty Ration")) {
-                (com.planesnomad.run.RunFights.isPotion(r) ? potions : relics).add(r);
+                (com.planesnomad.run.RunFights.isConsumable(r) ? consumables : relics).add(r);
             }
         }
         com.planesnomad.run.SaveStore store = com.planesnomad.run.SaveStore.fromSystemProperty();
         try {
             run = com.planesnomad.run.RunSession.start(store, new com.planesnomad.run.RunSession.NewRun("Red starter", "",
                 com.planesnomad.run.GritRule.STARTING_GRIT, 0, decks.cardList(com.planesnomad.match.Presets.STARTER_DECK),
-                relics, potions));
+                relics, consumables));
             run.enterNode(nodeId(1, 1), 1, 1);
             System.out.println("New run (seed " + run.saved().seed + ") saved to " + store.runFile().toAbsolutePath());
         } catch (java.io.IOException | com.planesnomad.run.SaveStore.SaveException e) {
@@ -465,7 +465,7 @@ public final class MatchViewerApp {
         return e.setup(side.side());
     }
 
-    /** The run's numbers for the top bar; with {@code items}, its relics and potions too (between fights). */
+    /** The run's numbers for the top bar; with {@code items}, its relics and consumables too (between fights). */
     private void refreshRunInfo(boolean items) {
         if (!runFight || run == null) {
             view.setRunInfo(null);
@@ -479,19 +479,20 @@ public final class MatchViewerApp {
                 var r = RewardOffers.relic(name);
                 if (r != null) shown.add(r);
             }
-            for (String name : now.potions) {
+            for (String name : now.consumables) {
                 var r = RewardOffers.relic(name);
                 if (r != null) shown.add(r);
             }
         }
-        view.setRunInfo(new com.planesnomad.gui.ui.TopBar.RunInfo(now.grit, now.gold, now.act, now.floor, shown));
+        view.setRunInfo(new com.planesnomad.gui.ui.TopBar.RunInfo(now.grit, now.gold, now.act, now.floor, shown,
+            com.planesnomad.run.RunRules.consumableSlots(now)));
     }
 
     /** A run fight ended: grit rule, lasting changes, then rewards (won) or the defeat screen. */
     private void runFightEnded(com.planesnomad.gui.model.MatchSnapshot s, boolean won) {
-        var result = new com.planesnomad.run.GritRule.FightResult(won, encounter.name(),
-            encounter.tier().name().toLowerCase(java.util.Locale.ROOT), s.you().startingLife(), s.you().life(),
-            com.planesnomad.run.RunFights.modifiers(run.saved()).gritThresholdOffset());
+        boolean boss = encounter.tier() == com.planesnomad.encounter.Encounter.Tier.BOSS;
+        var result = new com.planesnomad.run.GritRule.FightResult(won, encounter.name(), boss,
+            s.you().startingLife(), s.you().life(), ledger != null && ledger.thresholdReached());
         java.util.List<com.planesnomad.run.RunChange> lasting = ledger == null ? java.util.List.of() : ledger.changes();
         if (ledger != null && !ledger.problems().isEmpty()) {
             System.out.println("Lasting effects that couldn't be read: " + ledger.problems());
@@ -499,13 +500,14 @@ public final class MatchViewerApp {
         int grit = run.fightEnded(result, lasting);
         refreshRunInfo(true);
         if (won) {
-            showRewards(encounter, true);
+            showRewards(encounter, true, grit < 0 ? "You dropped to half life: lost " + (-grit) + " grit" : null);
             return;
         }
         boolean over = run.isOver();
         String lost = grit < 0 ? "You lost " + (-grit) + " grit" : "No grit lost";
-        view.showRewards(over ? "Run over" : "Defeat", encounter.name() + " won. " + lost
-                + (over ? ". No grit left." : ". " + run.current().grit + " grit left."), java.util.List.of(),
+        String why = boss && run.current().grit > 0 ? ". Losing to a boss ends the run." : over ? ". No grit left." : ". "
+            + run.current().grit + " grit left.";
+        view.showRewards(over ? "Run over" : "Defeat", encounter.name() + " won. " + lost + why, java.util.List.of(),
             outcome -> {
                 if (over) {
                     endRun(com.planesnomad.run.Profile.Result.LOST, encounter.name());
@@ -628,6 +630,11 @@ public final class MatchViewerApp {
 
     /** @param forRun the rewards of a run fight (taken into the run); false: a layout test, nothing kept */
     private void showRewards(com.planesnomad.encounter.Encounter e, boolean forRun) {
+        showRewards(e, forRun, null);
+    }
+
+    /** @param note an extra line under the title (e.g. grit lost at half life), or null */
+    private void showRewards(com.planesnomad.encounter.Encounter e, boolean forRun, String note) {
         // In a run, each reward counts the moment it's taken (the gold counter goes up on the click);
         // it's saved when Continue picks the next node.
         view.rewardScreen().setOnTake(!forRun ? null : reward -> {
@@ -636,13 +643,23 @@ public final class MatchViewerApp {
                 case CARDS -> {
                     if (reward.chosen() != null) run.record(new com.planesnomad.run.RunChange.AddCard(reward.chosen().name()));
                 }
-                case RELIC -> run.record(com.planesnomad.run.RunFights.isPotion(reward.relic.name())
-                    ? new com.planesnomad.run.RunChange.AddPotion(reward.relic.name())
+                case RELIC -> run.record(com.planesnomad.run.RunFights.isConsumable(reward.relic.name())
+                    ? new com.planesnomad.run.RunChange.AddConsumable(reward.relic.name())
                     : new com.planesnomad.run.RunChange.AddRelic(reward.relic.name()));
             }
             refreshRunInfo(true);
         });
-        view.showRewards("Victory!", e.name() + " defeated",
+        // A consumable only fits in a free slot (a relic taken a moment ago may have added one).
+        view.rewardScreen().setTakeCheck(!forRun ? null : reward -> {
+            if (reward.kind != com.planesnomad.gui.ui.RewardScreen.Reward.Kind.RELIC
+                || !com.planesnomad.run.RunFights.isConsumable(reward.relic.name())) {
+                return null;
+            }
+            com.planesnomad.run.RunState now = run.current();
+            return com.planesnomad.run.RunRules.roomForConsumable(now) ? null
+                : "Consumable slots full (" + com.planesnomad.run.RunRules.consumableSlots(now) + ") - use or lose one first";
+        });
+        view.showRewards("Victory!", e.name() + " defeated" + (note == null ? "" : ". " + note),
             RewardOffers.roll(e.rewards(), new java.util.Random()),
             forRun ? outcome -> nextNode() : outcome -> {
                 // No run layer yet: report what was taken. Later this goes into the run's state.
@@ -706,12 +723,25 @@ public final class MatchViewerApp {
         if (runFight) {
             run.discardPending();   // a restarted fight starts the node again
         }
-        ledger = runFight ? new com.planesnomad.run.FightLedger(setup.you().name(), run.saved().potions) : null;
+        ledger = runFight ? new com.planesnomad.run.FightLedger(setup.you().name(), run.saved().consumables,
+            run.gritRule(), com.planesnomad.run.RunFights.gritThresholdOffset(run.saved(), encounter)) : null;
+        if (ledger != null) {
+            // Half life: the grit goes at once (the top bar shows it); healing later doesn't bring it back.
+            com.planesnomad.run.FightLedger watched = ledger;
+            ledger.onThresholdReached(() -> SwingUtilities.invokeLater(() -> {
+                if (ledger == watched && run != null && !fightHandled) {
+                    int g = run.thresholdReached();
+                    System.out.println("Half life reached: " + (g < 0 ? "lost " + (-g) + " grit" : "the last grit is kept"));
+                    refreshRunInfo(false);
+                }
+            }));
+        }
         fightHandled = false;
         com.planesnomad.run.FightLedger fightLedger = ledger;
         view.setHumanBridge(bridge);
         view.hideRewards();
         view.rewardScreen().setOnTake(null);
+        view.rewardScreen().setTakeCheck(null);
         view.showBark(null);
         rewardsShown = false;
         refreshRunInfo(false);
@@ -730,7 +760,7 @@ public final class MatchViewerApp {
         runner.setBeforeStart(game -> {
             rules.install(game);
             if (fightLedger != null) {
-                fightLedger.install(game);   // lasting changes ("Permanent: ..." effects, potions used)
+                fightLedger.install(game);   // lasting changes ("Permanent: ..." effects, consumables used)
             }
         });
         if (bridge != null) {

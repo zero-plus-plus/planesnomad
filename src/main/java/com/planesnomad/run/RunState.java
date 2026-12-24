@@ -34,10 +34,12 @@ public final class RunState {
     public List<String> deck = new ArrayList<>();
     /** Relics (names of their command-zone cards, see RelicCatalog). */
     public List<String> relics = new ArrayList<>();
-    /** Potions / consumables (names of their command-zone cards). */
-    public List<String> potions = new ArrayList<>();
+    /** Consumables (names of their command-zone cards). */
+    public List<String> consumables = new ArrayList<>();
     /** Start changes the run itself has picked up (events, choices); relics and the encounter add theirs. */
     public StartModifiers start = StartModifiers.NONE;
+    /** Run-wide changes the run itself has picked up (e.g. consumable slots); relics add theirs ({@link RunRules}). */
+    public RunModifiers modifiers = RunModifiers.NONE;
     /** What happened in the run: fights, rewards, events and the choices made. */
     public List<RunEvent> history = new ArrayList<>();
 
@@ -54,8 +56,9 @@ public final class RunState {
         visitedNodes = visitedNodes == null ? new ArrayList<>() : new ArrayList<>(visitedNodes);
         deck = deck == null ? new ArrayList<>() : new ArrayList<>(deck);
         relics = relics == null ? new ArrayList<>() : new ArrayList<>(relics);
-        potions = potions == null ? new ArrayList<>() : new ArrayList<>(potions);
+        consumables = consumables == null ? new ArrayList<>() : new ArrayList<>(consumables);
         start = start == null ? StartModifiers.NONE : start;
+        modifiers = modifiers == null ? RunModifiers.NONE : modifiers;
         history = history == null ? new ArrayList<>() : new ArrayList<>(history);
         return this;
     }

@@ -57,22 +57,25 @@ public sealed interface RunChange {
         }
     }
 
-    record AddPotion(String potion) implements RunChange {
+    /** Adds a consumable if there's a free slot ({@link RunRules#consumableSlots}); otherwise nothing happens. */
+    record AddConsumable(String consumable) implements RunChange {
         public void apply(RunState run, Profile profile) {
-            run.potions.add(potion);
+            if (RunRules.roomForConsumable(run)) {
+                run.consumables.add(consumable);
+            }
         }
         public String describe() {
-            return "Gained potion " + potion;
+            return "Gained consumable " + consumable;
         }
     }
 
-    /** A potion used up (or thrown away). */
-    record RemovePotion(String potion) implements RunChange {
+    /** A consumable used up (or thrown away). */
+    record RemoveConsumable(String consumable) implements RunChange {
         public void apply(RunState run, Profile profile) {
-            removeOne(run.potions, potion);
+            removeOne(run.consumables, consumable);
         }
         public String describe() {
-            return "Used potion " + potion;
+            return "Used consumable " + consumable;
         }
     }
 
@@ -106,9 +109,19 @@ public sealed interface RunChange {
         }
     }
 
+    /** A lasting run-wide change (e.g. one more consumable slot). */
+    record ChangeRun(RunModifiers change) implements RunChange {
+        public void apply(RunState run, Profile profile) {
+            run.modifiers = run.modifiers.plus(change);
+        }
+        public String describe() {
+            return "From now on: " + change.describe();
+        }
+    }
+
     /** Unlocks something for future runs (kept in the profile). */
     record Unlock(Kind kind, String name) implements RunChange {
-        public enum Kind { CHARACTER, CARD, POTION, RELIC }
+        public enum Kind { CHARACTER, CARD, CONSUMABLE, RELIC }
         public void apply(RunState run, Profile profile) {
             if (profile == null) {
                 return;
@@ -116,7 +129,7 @@ public sealed interface RunChange {
             switch (kind) {
                 case CHARACTER -> profile.unlockedCharacters.add(name);
                 case CARD -> profile.unlockedCards.add(name);
-                case POTION -> profile.unlockedPotions.add(name);
+                case CONSUMABLE -> profile.unlockedConsumables.add(name);
                 case RELIC -> profile.unlockedRelics.add(name);
             }
         }
@@ -138,9 +151,9 @@ public sealed interface RunChange {
     /**
      * A change written as text, as in a Forge Effect's name after "Permanent: ":
      * {@code AddCard Shock}, {@code RemoveCard Shock}, {@code AddRelic <name>}, {@code RemoveRelic <name>},
-     * {@code AddPotion <name>}, {@code RemovePotion <name>}, {@code Gold 25}, {@code Gold -10},
-     * {@code Grit 1}, {@code Life 2}, {@code HandSize -1}, {@code StartWith <permanent>},
-     * {@code StartInHand <card>}, {@code Unlock Card|Relic|Potion|Character <name>}.
+     * {@code AddConsumable <name>}, {@code RemoveConsumable <name>}, {@code Gold 25}, {@code Gold -10},
+     * {@code Grit 1}, {@code Life 2}, {@code HandSize -1}, {@code GritThreshold 1}, {@code StartWith <permanent>},
+     * {@code StartInHand <card>}, {@code ConsumableSlots 1}, {@code Unlock Card|Relic|Consumable|Character <name>}.
      *
      * @throws IllegalArgumentException if it isn't one of these
      */
@@ -157,14 +170,16 @@ public sealed interface RunChange {
             case "removecard" -> new RemoveCard(arg);
             case "addrelic" -> new AddRelic(arg);
             case "removerelic" -> new RemoveRelic(arg);
-            case "addpotion" -> new AddPotion(arg);
-            case "removepotion" -> new RemovePotion(arg);
+            case "addconsumable" -> new AddConsumable(arg);
+            case "removeconsumable" -> new RemoveConsumable(arg);
             case "gold" -> new Gold(number(arg, text));
             case "grit" -> new Grit(number(arg, text));
             case "life" -> new ChangeStart(StartModifiers.life(number(arg, text)));
             case "handsize" -> new ChangeStart(StartModifiers.handSize(number(arg, text)));
+            case "gritthreshold" -> new ChangeStart(new StartModifiers(0, number(arg, text), List.of(), List.of(), 0));
             case "startwith" -> new ChangeStart(StartModifiers.onBattlefield(arg));
             case "startinhand" -> new ChangeStart(StartModifiers.inHand(arg));
+            case "consumableslots" -> new ChangeRun(RunModifiers.consumableSlots(number(arg, text)));
             case "unlock" -> {
                 int sp = arg.indexOf(' ');
                 if (sp < 0) {
@@ -174,7 +189,7 @@ public sealed interface RunChange {
                 try {
                     kind = Unlock.Kind.valueOf(arg.substring(0, sp).toUpperCase(Locale.ROOT));
                 } catch (IllegalArgumentException e) {
-                    throw new IllegalArgumentException("Unlock kind must be Card, Relic, Potion or Character: '" + text + "'");
+                    throw new IllegalArgumentException("Unlock kind must be Card, Relic, Consumable or Character: '" + text + "'");
                 }
                 yield new Unlock(kind, arg.substring(sp + 1).trim());
             }

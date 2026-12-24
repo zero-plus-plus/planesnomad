@@ -33,7 +33,7 @@ import java.util.Optional;
  * run changes, start changes, the save-at-next-node rule (the owner's 5-grit example, quitting
  * mid-node), fights getting copies, the grit rule, the end of a run, and real fights built from a
  * run (relic start change, starting-hand card, smaller hand, a lasting effect from a relic, a
- * potion used, a card shuffled in by the enemy staying in the fight).
+ * consumable used, a card shuffled in by the enemy staying in the fight).
  *
  *   java -cp "target/classes;<classpath>" com.planesnomad.run.RunTest
  */
@@ -48,7 +48,8 @@ public final class RunTest {
             changes();
             nodeRule(dir.resolve("node"));
             endOfRun(dir.resolve("end"));
-            gritRules();
+            gritRules(dir.resolve("grit"));
+            consumableSlots(dir.resolve("consumables"));
             fights(dir.resolve("fight"));
         } finally {
             deleteTree(dir);
@@ -122,7 +123,7 @@ public final class RunTest {
         run.gold = 40;
         run.deck.addAll(List.of("Shock", "Shock", "Mountain"));
         run.relics.add("Ember Charm");
-        run.potions.add("Flask of Embers");
+        run.consumables.add("Flask of Embers");
         run.start = StartModifiers.life(2).plus(StartModifiers.inHand("Shock"));
         run.history.add(new RunEvent(1, 1, "a1-f1-n0", "fight", "Won against Merfolk Tidecaller"));
         return run;
@@ -143,13 +144,13 @@ public final class RunTest {
         RunState run = sampleRun();
         Profile p = new Profile();
         for (String t : List.of("AddCard Fireball", "RemoveCard Shock", "RemoveCard Not In Deck", "Gold -100", "Grit -2",
-                "AddRelic Hearty Ration", "RemovePotion Flask of Embers", "Life -1", "StartWith token:r_1_1_goblin",
+                "AddRelic Hearty Ration", "RemoveConsumable Flask of Embers", "Life -1", "StartWith token:r_1_1_goblin",
                 "Unlock Card Fireball")) {
             RunChange.parse(t).apply(run, p);
         }
-        check("Changes apply: deck, gold never below 0, grit, relics, potions",
+        check("Changes apply: deck, gold never below 0, grit, relics, consumables",
             run.deck.equals(List.of("Shock", "Mountain", "Fireball")) && run.gold == 0 && run.grit == 3
-                && run.relics.equals(List.of("Ember Charm", "Hearty Ration")) && run.potions.isEmpty());
+                && run.relics.equals(List.of("Ember Charm", "Hearty Ration")) && run.consumables.isEmpty());
         check("Start changes add up (life 2-1, Shock in hand, goblin token)", run.start.life() == 1
             && run.start.hand().equals(List.of("Shock")) && run.start.battlefield().equals(List.of("token:r_1_1_goblin")));
         check("Unlocks go to the profile", p.unlockedCards.contains("Fireball"));
@@ -178,8 +179,9 @@ public final class RunTest {
         check("New run saved: 5 grit, 0 gold, starter deck, on the first node",
             before.grit == 5 && before.gold == 0 && before.deck.size() == 3 && before.node.equals("a1-f1-n0"));
 
-        // The owner's example: enter with 5 grit, lose 1, get a card and gold.
-        s.fightEnded(new GritRule.FightResult(false, "Merfolk Tidecaller", "easy", 20, 0, 0), List.of());
+        // The owner's example: enter with 5 grit, lose 1 (won, but dropped to half life), get a card and gold.
+        s.thresholdReached();
+        s.fightEnded(new GritRule.FightResult(true, "Merfolk Tidecaller", false, 20, 8, true), List.of());
         s.rewardsTaken(25, List.of("Fireball"), List.of(), List.of());
         RunState now = s.current();
         check("The screens see the changes at once (4 grit, 25 gold, Fireball)",
@@ -187,7 +189,7 @@ public final class RunTest {
         RunState disk = store.loadRun().orElseThrow();
         check("...but run.json is unchanged until the next node", disk.grit == 5 && disk.gold == 0 && !disk.deck.contains("Fireball"));
         check("A second fight end in the same node isn't counted twice",
-            s.fightEnded(new GritRule.FightResult(false, "Merfolk Tidecaller", "easy", 20, 0, 0), List.of()) == 0
+            s.fightEnded(new GritRule.FightResult(false, "Merfolk Tidecaller", false, 20, 0, true), List.of()) == -1
                 && s.current().grit == 4);
 
         // Save and quit mid-node: loading starts the node again.
@@ -203,7 +205,8 @@ public final class RunTest {
                 && after.node.equals("a1-f2-n0") && after.visitedNodes.equals(List.of("a1-f1-n0", "a1-f2-n0")));
         List<String> lines = after.history.stream().map(RunEvent::detail).toList();
         check("History has the fight, the reward and the grit lost, at the node they happened " + lines,
-            lines.contains("Lost to Merfolk Tidecaller (0/20 life)") && lines.contains("Added Fireball to the deck")
+            lines.contains("Won against Merfolk Tidecaller (8/20 life)") && lines.contains("Dropped to half life")
+                && lines.contains("Added Fireball to the deck")
                 && lines.contains("Gained 25 gold") && lines.contains("Lost 1 grit")
                 && after.history.stream().filter(e -> e.detail().equals("Lost 1 grit")).allMatch(e -> e.node().equals("a1-f1-n0")));
         check("Nothing pending after saving", s.pending().isEmpty());
@@ -230,9 +233,10 @@ public final class RunTest {
         RunSession s = RunSession.start(store, new RunSession.NewRun("Red mage", "SEED123", 1, 0, List.of("Shock"), List.of(), List.of()));
         check("A new run unlocks its character in the profile", store.loadProfile().unlockedCharacters.contains("Red mage"));
         check("A given seed is kept", s.current().seed.equals("SEED123"));
-        s.fightEnded(new GritRule.FightResult(false, "Merfolk Tidecaller", "easy", 20, 0, 0), List.of());
+        s.fightEnded(new GritRule.FightResult(false, "Merfolk Tidecaller", false, 20, 0, true), List.of());
         s.record(new RunChange.Unlock(RunChange.Unlock.Kind.CARD, "Fireball"));
-        check("Out of grit: the run is over", s.isOver());
+        check("Losing a fight with 1 grit left (half life keeps the last grit): the run is over",
+            s.current().grit == 0 && s.isOver());
         Profile.RunSummary sum = s.endRun(Profile.Result.LOST, "Merfolk Tidecaller");
         Profile p = store.loadProfile();
         check("The ended run is in past runs and run.json is gone",
@@ -242,16 +246,84 @@ public final class RunTest {
 
     // ------------------------------------------------------------------ grit rules
 
-    private static void gritRules() {
-        GritRule r = GritRule.LOSE_ONE_ON_DEFEAT;
-        check("Working rule: a loss costs 1 grit, a win nothing",
-            r.gritChange(new GritRule.FightResult(false, "X", "", 20, 0, 0)) == -1
-                && r.gritChange(new GritRule.FightResult(true, "X", "", 20, 1, 0)) == 0);
-        GritRule t = GritRule.lifeThreshold(5);
-        check("Variation: a win below 5 life costs 1 grit; the threshold offset moves it",
-            t.gritChange(new GritRule.FightResult(true, "X", "", 20, 4, 0)) == -1
-                && t.gritChange(new GritRule.FightResult(true, "X", "", 20, 6, 0)) == 0
-                && t.gritChange(new GritRule.FightResult(true, "X", "", 20, 4, -2)) == 0);
+    private static void gritRules(Path dir) throws Exception {
+        GritRule r = GritRule.STANDARD;
+        check("Threshold: half the starting life, rounded down (20: 10, 19: 9), plus changes (19, +2: 11)",
+            r.threshold(20, 0) == 10 && r.threshold(19, 0) == 9 && r.threshold(19, 2) == 11 && r.threshold(22, -3) == 8);
+        check("Half life costs 1 grit, but never the last one", r.atThreshold(5) == -1 && r.atThreshold(2) == -1
+            && r.atThreshold(1) == 0);
+        check("Losing costs 1 more; winning nothing", r.atEnd(new GritRule.FightResult(false, "X", false, 20, 0, true)) == -1
+            && r.atEnd(new GritRule.FightResult(true, "X", false, 20, 5, true)) == 0);
+
+        SaveStore store = new SaveStore(dir);
+        RunSession s = RunSession.start(store, new RunSession.NewRun("Red mage", "", 5, 0, List.of("Shock"), List.of(), List.of()));
+        check("A run starts with 5 grit", GritRule.STARTING_GRIT == 5 && s.current().grit == 5);
+        int atHalf = s.thresholdReached();
+        check("Reaching half life costs 1 grit at once (shown before the fight ends)", atHalf == -1 && s.current().grit == 4);
+        check("...only once per fight (healing and dropping again costs nothing)", s.thresholdReached() == 0 && s.current().grit == 4);
+        int total = s.fightEnded(new GritRule.FightResult(false, "Merfolk Tidecaller", false, 20, 0, true), List.of());
+        check("Losing the fight then costs another: 5 -> 3 (total -2), not counting half life twice",
+            total == -2 && s.current().grit == 3 && !s.isOver());
+        s.enterNextFloor("a1-f2");
+
+        s.fightEnded(new GritRule.FightResult(true, "Merfolk Tidecaller", false, 20, 12, false), List.of());
+        check("A win above half life costs nothing", s.current().grit == 3);
+        s.discardPending();
+        s.fightEnded(new GritRule.FightResult(true, "Merfolk Tidecaller", false, 20, 15, true), List.of());
+        check("Half life reached but healed back up by the end still costs 1 (not given back)", s.current().grit == 2);
+        s.enterNextFloor("a1-f3");
+
+        s.fightEnded(new GritRule.FightResult(false, "Merfolk Tidecaller", false, 20, 0, true), List.of());
+        check("With 2 grit, half life then a loss: 0 grit, the run is over", s.current().grit == 0 && s.isOver());
+        s.discardPending();
+        s.fightEnded(new GritRule.FightResult(true, "Merfolk Tidecaller", false, 20, 3, true), List.of());
+        check("With 2 grit, half life and a win: 1 grit left, not over", s.current().grit == 1 && !s.isOver());
+        s.enterNextFloor("a1-f4");
+        s.fightEnded(new GritRule.FightResult(true, "Merfolk Tidecaller", false, 20, 1, true), List.of());
+        check("With 1 grit, half life costs nothing (you can't lose the run without losing a fight)",
+            s.current().grit == 1 && !s.isOver());
+        s.discardPending();
+
+        s.fightEnded(new GritRule.FightResult(false, "Act Boss", true, 20, 0, false), List.of());
+        check("Losing to a boss ends the run even with grit left", s.isOver());
+        s.discardPending();
+        check("...and starting the node again (save and quit) undoes that", !s.isOver());
+        s.fightEnded(new GritRule.FightResult(true, "Act Boss", true, 20, 4, true), List.of());
+        check("Beating a boss is fine", !s.isOver());
+    }
+
+    // ------------------------------------------------------------------ consumable slots
+
+    private static void consumableSlots(Path dir) throws Exception {
+        RunState run = new RunState();
+        check("3 consumable slots to start", RunRules.consumableSlots(run) == 3);
+        run.relics.add("Bandolier");
+        check("A relic can add slots (Bandolier: 5)", RunRules.consumableSlots(run) == 5);
+        RunChange.parse("ConsumableSlots -1").apply(run, null);
+        check("A lasting change can add or remove slots (ConsumableSlots -1: 4)", RunRules.consumableSlots(run) == 4
+            && run.modifiers.consumableSlots() == -1);
+        run.relics.clear();
+        for (int i = 0; i < 3; i++) {
+            new RunChange.AddConsumable("Flask of Embers").apply(run, null);
+        }
+        check("Consumables fill the slots (2 of 2)", run.consumables.size() == 2 && !RunRules.roomForConsumable(run));
+        run.relics.add("Bandolier");
+        check("Gaining a slot makes room again", RunRules.roomForConsumable(run));
+        run.relics.clear();
+        run.consumables.add("Flask of Embers");
+        check("Losing a slot keeps the consumables you have (3 in 2 slots), but none fit", run.consumables.size() == 3
+            && !RunRules.roomForConsumable(run));
+
+        SaveStore store = new SaveStore(dir);
+        RunSession s = RunSession.start(store, new RunSession.NewRun("Red mage", "", 5, 0, List.of("Shock"), List.of(),
+            List.of("Flask of Embers", "Flask of Embers", "Flask of Embers")));
+        s.record(new RunChange.AddConsumable("Flask of Embers"));
+        s.enterNextFloor("a1-f1");
+        RunState saved = store.loadRun().orElseThrow();
+        check("A consumable with no free slot is not kept, and the history says why",
+            saved.consumables.size() == 3 && saved.history.stream().anyMatch(e -> e.detail().startsWith("No room for consumable")));
+        s.record(new RunChange.AddRelic("Bandolier"), new RunChange.AddConsumable("Flask of Embers"));
+        check("A slot relic taken first makes room in the same node", s.current().consumables.size() == 4);
     }
 
     // ------------------------------------------------------------------ fights from the run
@@ -286,13 +358,17 @@ public final class RunTest {
         int runs = 3;
         int handOk = 0;
         int goldSeen = 0;
-        int potionOk = 0;
+        int consumableOk = 0;
         int tempOk = 0;
+        int thresholdOk = 0;
         for (int i = 0; i < runs; i++) {
             MatchSetup setup = RunFights.setup(run, enc, "You", Presets.encounterPlayer().look(), decks);
             setup = setup.withYou(setup.you().withController(MatchSetup.Controller.AI));
             StartRules rules = new StartRules(setup);
-            FightLedger ledger = new FightLedger("You", run.potions);
+            FightLedger ledger = new FightLedger("You", run.consumables, GritRule.STANDARD,
+                RunFights.gritThresholdOffset(run, enc));
+            int[] calls = {0};
+            ledger.onThresholdReached(() -> calls[0]++);
             List<MatchSnapshot> snaps = Collections.synchronizedList(new ArrayList<>());
             MatchRunner r = new MatchRunner(MatchFactory.create(setup, db, decks, null, (y, p) -> false, rules),
                 setup.you().name(), setup.enemy().name(), setup.you().look(), setup.enemy().look(), snaps::add);
@@ -315,9 +391,16 @@ public final class RunTest {
             List<RunChange> made = ledger.changes();
             long gold = made.stream().filter(c -> c.equals(new RunChange.Gold(5))).count();
             goldSeen += gold > 0 ? 1 : 0;
-            if (made.contains(new RunChange.RemovePotion("Flask of Embers"))
-                && made.stream().filter(c -> c instanceof RunChange.RemovePotion).count() == 1) {
-                potionOk++;
+            if (made.contains(new RunChange.RemoveConsumable("Flask of Embers"))
+                && made.stream().filter(c -> c instanceof RunChange.RemoveConsumable).count() == 1) {
+                consumableOk++;
+            }
+            MatchSnapshot end = snaps.get(snaps.size() - 1);
+            // 22 life (Hearty Ration): threshold 11. A lost fight (0 life) must have reached it, once.
+            boolean reachedOk = ledger.threshold() == 11 && calls[0] == (ledger.thresholdReached() ? 1 : 0)
+                && (end.you().life() > 0 || ledger.thresholdReached());
+            if (reachedOk) {
+                thresholdOk++;
             }
             if (made.stream().noneMatch(c -> c instanceof RunChange.AddCard)) {
                 tempOk++;
@@ -328,28 +411,30 @@ public final class RunTest {
                 + ", problems " + rules.problems() + ledger.problems() + ", " + last.result());
             if (i == runs - 1) {
                 boolean won = last.result().equals(youName + " wins");
-                session.fightEnded(new GritRule.FightResult(won, enc.name(), "easy", last.you().startingLife(),
-                    last.you().life(), RunFights.modifiers(run).gritThresholdOffset()), made);
+                session.fightEnded(new GritRule.FightResult(won, enc.name(), false, last.you().startingLife(),
+                    last.you().life(), ledger.thresholdReached()), made);
             }
         }
         check("Opening hand: 1 card fewer, with the starting-hand card (Fireball, not in the deck) (" + handOk + "/" + runs + ")",
             handOk == runs);
         check("A relic's \"Permanent: Gold 5\" effect is recorded (" + goldSeen + "/" + runs + ")", goldSeen == runs);
-        check("A potion leaving the command zone is recorded as used, once (" + potionOk + "/" + runs + ")", potionOk == runs);
+        check("A consumable leaving the command zone is recorded as used, once (" + consumableOk + "/" + runs + ")", consumableOk == runs);
         check("A card shuffled into the library by the enemy is not a lasting change (" + tempOk + "/" + runs + ")", tempOk == runs);
+        check("The grit threshold is watched live: 11 for 22 life, reported once, always reached in a lost fight ("
+            + thresholdOk + "/" + runs + ")", thresholdOk == runs);
 
         int goldBefore = session.saved().gold;
         RunState expected = session.current();
         session.enterNextFloor("a1-f2-n0");
         RunState saved = store.loadRun().orElseThrow();
-        check("After the next node: the run's gold went up by the fight's lasting gold, the potion is gone, the deck is the same 60",
-            saved.gold > goldBefore && saved.gold == expected.gold && saved.potions.isEmpty() && saved.deck.size() == 60
+        check("After the next node: the run's gold went up by the fight's lasting gold, the consumable is gone, the deck is the same 60",
+            saved.gold > goldBefore && saved.gold == expected.gold && saved.consumables.isEmpty() && saved.deck.size() == 60
                 && saved.deck.equals(starter));
     }
 
     /**
      * Plays the enemy's part on turn 2: shuffles a Lightning Bolt into the player's library
-     * (should stay in this fight) and takes the player's potion out of the command zone (as if
+     * (should stay in this fight) and takes the player's consumable out of the command zone (as if
      * used, so the ledger sees it).
      */
     public static final class Tamper {

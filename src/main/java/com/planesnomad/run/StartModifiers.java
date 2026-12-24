@@ -9,8 +9,8 @@ import java.util.List;
  * the fight's starting life, permanents and opening hand ({@link RunFights}).
  *
  * @param life                more or less starting life than the base (20)
- * @param gritThresholdOffset moves the grit threshold (stored and added up; what the threshold
- *                            does is not decided yet, see {@link GritRule})
+ * @param gritThresholdOffset moves the grit threshold (half the starting life, rounded down,
+ *                            plus this; see {@link GritRule}): positive = a grit is lost sooner
  * @param battlefield         permanents the player starts with, not taken from the deck: card
  *                            names or {@code token:<Forge token script>}
  * @param hand                cards in the opening hand before the rest is drawn (taken from the

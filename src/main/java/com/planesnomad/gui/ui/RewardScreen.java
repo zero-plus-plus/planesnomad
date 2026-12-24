@@ -121,6 +121,7 @@ public final class RewardScreen extends JComponent {
     private final SkinButton backButton = new SkinButton("Back");
     private Consumer<Outcome> onContinue = o -> { };
     private Consumer<Reward> onTake = r -> { };
+    private java.util.function.Function<Reward, String> blocked = r -> null;
 
     public RewardScreen(CardPreview preview) {
         this.preview = preview;
@@ -164,7 +165,7 @@ public final class RewardScreen extends JComponent {
                 int i = indexAt(rowBoxes, e);
                 if (i >= 0) {
                     Reward r = rewards.get(i);
-                    if (r.claimed) {
+                    if (r.claimed || blockedReason(r) != null) {
                         return;
                     }
                     if (r.kind == Reward.Kind.CARDS) {
@@ -241,7 +242,7 @@ public final class RewardScreen extends JComponent {
     /** Clicks a row (as the player would), for tests. */
     public void clickRow(int i) {
         Reward r = rewards.get(i);
-        if (!r.claimed) {
+        if (!r.claimed && blockedReason(r) == null) {
             if (r.kind == Reward.Kind.CARDS) {
                 choosing = r;
             } else {
@@ -265,6 +266,21 @@ public final class RewardScreen extends JComponent {
     private void take(Reward r) {
         r.claimed = true;
         onTake.accept(r);
+    }
+
+    /**
+     * Rewards that can't be taken right now (e.g. a consumable while every consumable slot is full): the
+     * check returns why (shown on the row, which can't be clicked), or null if it can be taken.
+     */
+    public void setTakeCheck(java.util.function.Function<Reward, String> check) {
+        blocked = check == null ? r -> null : check;
+        if (isVisible()) {
+            refresh();
+        }
+    }
+
+    private String blockedReason(Reward r) {
+        return r.claimed ? null : blocked.apply(r);
     }
 
     /**
@@ -428,7 +444,8 @@ public final class RewardScreen extends JComponent {
     }
 
     private void paintRow(Graphics2D g, Reward r, Rectangle box, boolean hot) {
-        String element = r.claimed ? "reward.item.claimed" : hot ? "reward.item.hover" : "reward.item";
+        String why = blockedReason(r);
+        String element = r.claimed || why != null ? "reward.item.claimed" : hot ? "reward.item.hover" : "reward.item";
         Skin.paint(g, element, box.x, box.y, box.width, box.height);
         int iconD = box.height - Theme.px(14);
         int ix = box.x + Theme.px(8);
@@ -443,8 +460,8 @@ public final class RewardScreen extends JComponent {
         g.setFont(Theme.font(Font.BOLD, 14));
         FontMetrics fm = g.getFontMetrics();
         Color text = Skin.text(element, Theme.TEXT);
-        g.setColor(r.claimed ? Theme.blend(text, Theme.PANEL, 0.4) : text);
-        String sub = r.subtitle();
+        g.setColor(r.claimed || why != null ? Theme.blend(text, Theme.PANEL, 0.4) : text);
+        String sub = why != null ? why : r.subtitle();
         int titleY = sub.isEmpty() ? box.y + (box.height + fm.getAscent() - fm.getDescent()) / 2
             : box.y + box.height / 2 - Theme.px(2);
         g.drawString(clip(r.title(), fm, box.x + box.width - tx - Theme.px(8)), tx, titleY);

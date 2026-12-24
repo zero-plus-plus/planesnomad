@@ -22,10 +22,12 @@ import java.util.List;
  * @param rewards     gold, card choice, relics for winning
  * @param drops       cards this enemy drops (to be added to the card rewards; not used yet)
  * @param playerLife  more or less starting life for the player in this fight
+ * @param playerGritThreshold moves the player's grit threshold in this fight (added to the run's and relics')
  */
 public record Encounter(String id, String plane, Tier tier, MatchSetup.Side enemy, List<String> deckLines,
                         MatchSetup.FirstPlayer firstPlayer, MatchSetup.Start playerStart, List<Bark> barks,
-                        Rewards rewards, List<String> drops, int playerLife) {
+                        Rewards rewards, List<String> drops, int playerLife,
+                        int playerGritThreshold) {
 
     public enum Tier { EASY, HARD, ELITE, BOSS }
 

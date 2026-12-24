@@ -19,7 +19,7 @@ public final class Profile {
     public List<RunSummary> pastRuns = new ArrayList<>();
     public Set<String> unlockedCharacters = new LinkedHashSet<>();
     public Set<String> unlockedCards = new LinkedHashSet<>();
-    public Set<String> unlockedPotions = new LinkedHashSet<>();
+    public Set<String> unlockedConsumables = new LinkedHashSet<>();
     public Set<String> unlockedRelics = new LinkedHashSet<>();
 
     /** How a finished run is remembered. */
@@ -52,7 +52,7 @@ public final class Profile {
         pastRuns = pastRuns == null ? new ArrayList<>() : new ArrayList<>(pastRuns);
         unlockedCharacters = set(unlockedCharacters);
         unlockedCards = set(unlockedCards);
-        unlockedPotions = set(unlockedPotions);
+        unlockedConsumables = set(unlockedConsumables);
         unlockedRelics = set(unlockedRelics);
         return this;
     }
