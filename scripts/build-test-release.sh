@@ -12,6 +12,8 @@
 # build/dependencies.txt; the build stops on any mismatch. With RELEASE_SIGNING_KEY set, the
 # description is signed (Ed25519) for launchers that require signed builds.
 # RUN_TESTS=1 also runs the launcher, encounter, match-setup and run tests before packaging.
+# NO_UPDATE_CHECK=1 makes an install that never offers updates (pull-request builds: otherwise the
+# launcher would offer to replace the branch build with the newest main build).
 set -euo pipefail
 
 VERSION="${1:?usage: build-test-release.sh <version>, e.g. test-build-12}"
@@ -91,6 +93,10 @@ PROPS
 printf 'version=%s\ncommit=%s\nbuilt=%s\n' "$VERSION" "$COMMIT" "$BUILT" > "$GAME/version.txt"
 cp "$WORK/launcher.jar" launcher/Planesnomad.bat launcher/README.txt "$STAGE/"
 printf '%s\r\n' "$VERSION" > "$STAGE/current.txt"
+if [[ "${NO_UPDATE_CHECK:-}" == "1" ]]; then
+  printf '%s\r\n' "This is a test build of an unmerged change ($VERSION)." \
+    "While this file is here the launcher doesn't check for updates, so it stays on this build." > "$STAGE/no-update-check.txt"
+fi
 
 ZIP="Planesnomad-$VERSION.zip"
 python3 - "$STAGE" "$OUT/$ZIP" <<'PY'
