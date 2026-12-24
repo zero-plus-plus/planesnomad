@@ -84,6 +84,8 @@ public final class MatchView extends JPanel {
             targetArrows.setBounds(0, 0, getWidth(), getHeight());
             rewardScreen.setBounds(0, 0, getWidth(), getHeight());
             rewardScreen.doLayout();
+            mapScreen.setBounds(0, 0, getWidth(), getHeight());
+            mapScreen.doLayout();
             placeBubble();
             if (choicePanel.isVisible()) {
                 java.awt.Dimension c = choicePanel.getPreferredSize();
@@ -117,6 +119,11 @@ public final class MatchView extends JPanel {
     private final SpeechBubble bubble = new SpeechBubble();
     /** After a won fight: the rewards to claim (covers the board). */
     private final RewardScreen rewardScreen = new RewardScreen(preview);
+    /** Between nodes of a run: the act's map (covers the board). */
+    private final MapScreen mapScreen = new MapScreen();
+    /** Between fights (map, rest site, ...): the side panels are hidden; the column state to restore. */
+    private boolean betweenFights;
+    private boolean columnWasCollapsed;
     private boolean rememberStackPosition;
     /** While a person plays: the question bar, and what clicks mean (null when watching AI vs AI). */
     private final PromptBar promptBar = new PromptBar();
@@ -190,6 +197,7 @@ public final class MatchView extends JPanel {
         boardLayer.add(promptBar, JLayeredPane.MODAL_LAYER);
         boardLayer.add(choicePanel, JLayeredPane.MODAL_LAYER);
         boardLayer.add(bubble, Integer.valueOf(JLayeredPane.PALETTE_LAYER + 1));
+        boardLayer.add(mapScreen, Integer.valueOf(JLayeredPane.DRAG_LAYER - 1));
         boardLayer.add(rewardScreen, JLayeredPane.DRAG_LAYER);
         for (CardRow row : board.allRows()) {
             row.setEmptyMenu(this::boardMenu);
@@ -677,9 +685,56 @@ public final class MatchView extends JPanel {
     /** The run's numbers for the top bar (null: no run). Must be called on the Swing thread. */
     public void setRunInfo(TopBar.RunInfo info) {
         runInfo = info;
-        if (last != null) {
-            topBar.update(last, runInfo);
+        if (last != null || betweenFights) {
+            topBar.update(betweenFights ? null : last, runInfo);
         }
+    }
+
+    /**
+     * Between fights (on the map, at a rest site, ...): hides the players' panels, the phase
+     * strips and the log column, so the map or the node's screen has the room; the top bar stays.
+     * Off again when a fight starts.
+     */
+    public void setBetweenFights(boolean on) {
+        if (on == betweenFights) {
+            return;
+        }
+        betweenFights = on;
+        if (on) {
+            columnWasCollapsed = columnCollapsed;
+            setStackColumnCollapsed(true);
+        } else {
+            setStackColumnCollapsed(columnWasCollapsed);
+            mapScreen.setVisible(false);
+        }
+        left.setVisible(!on);
+        phaseColumn.setVisible(!on);
+        collapsedStrip.setVisible(!on);
+        board.setVisible(!on);
+        if (on) {
+            showBark(null);
+        }
+        topBar.update(on ? null : last, runInfo);
+        revalidate();
+        repaint();
+    }
+
+    public boolean isBetweenFights() {
+        return betweenFights;
+    }
+
+    /** Shows the act's map over the board (see {@link MapScreen#show}). */
+    public void showMap(com.planesnomad.run.ActMap map, String current, java.util.List<String> visited,
+                        java.util.function.Function<com.planesnomad.run.ActMap.Node, MapScreen.NodeLabel> labels,
+                        java.util.function.Consumer<com.planesnomad.run.ActMap.Node> onPick) {
+        setBetweenFights(true);
+        rewardScreen.setVisible(false);
+        mapScreen.setBounds(0, 0, boardLayer.getWidth(), boardLayer.getHeight());
+        mapScreen.show(map, current, visited, labels, onPick);
+    }
+
+    public MapScreen mapScreen() {
+        return mapScreen;
     }
 
     /** The enemy says this line in a speech bubble by its portrait (null hides it). */

@@ -28,8 +28,13 @@ reported and left alone.
   "seed": "K7QW2M9PXA",
   "act": 1,
   "floor": 3,
-  "node": "a1-f3",
-  "visitedNodes": ["a1-f1", "a1-f2", "a1-f3"],
+  "node": "a1-f3-c2",
+  "visitedNodes": ["a1-f1-c3", "a1-f2-c2", "a1-f3-c2"],
+  "map": { "act": 1, "plane": "lorwyn", "floors": 10, "columns": 7, "nodes": [
+    { "id": "a1-f1-c3", "floor": 1, "column": 3, "kind": "FIGHT", "next": ["a1-f2-c2"], "encounter": "lorwyn/easy/merfolk-tidecaller" },
+    "..."
+  ] },
+  "modifiers": { "consumableSlots": 0 },
   "grit": 4,
   "gold": 25,
   "deck": ["Shock", "Shock", "Mountain", "Fireball"],
@@ -37,9 +42,9 @@ reported and left alone.
   "consumables": [],
   "start": { "life": 0, "gritThresholdOffset": 0, "battlefield": [], "hand": ["Shock"], "handSize": 0 },
   "history": [
-    { "act": 1, "floor": 1, "node": "a1-f1", "kind": "fight",  "detail": "Lost to Merfolk Tidecaller (0/20 life)" },
-    { "act": 1, "floor": 1, "node": "a1-f1", "kind": "change", "detail": "Lost 1 grit" },
-    { "act": 1, "floor": 1, "node": "a1-f1", "kind": "change", "detail": "Added Fireball to the deck" }
+    { "act": 1, "floor": 1, "node": "a1-f1-c3", "kind": "fight",  "detail": "Lost to Merfolk Tidecaller (0/20 life)" },
+    { "act": 1, "floor": 1, "node": "a1-f1-c3", "kind": "change", "detail": "Lost 1 grit" },
+    { "act": 1, "floor": 1, "node": "a1-f1-c3", "kind": "change", "detail": "Added Fireball to the deck" }
   ]
 }
 ```
@@ -49,7 +54,10 @@ reported and left alone.
   The same seed, purpose and place always give the same result, so reloading can't reroll
   anything: a node's rewards are fixed, the map is fixed, and a fight's opening shuffle and hands
   are the same each time the node starts. A shared seed gives the same run.
-- `node` / `visitedNodes` are placeholders (`a<act>-f<floor>`) until the map exists.
+- `map` is the current act's map, made from the seed when the act starts and then kept as it is
+  (so a game update can't change a map in progress). `node` is where you are on it (`""` = the
+  start of the act, before floor 1); `visitedNodes` is the path taken (all acts).
+- `modifiers` are lasting run changes that aren't about a fight's start (e.g. consumable slots).
 - `history` lists the fights, rewards, events and choices, each at the node where it happened.
 
 ## Saving at the next node
@@ -141,12 +149,38 @@ no free slot can't be taken (the reward screen says so). A consumable gained som
 with no free slot is lost, and the history says so. If you lose a slot, the consumables you
 already carry stay.
 
-## In the viewer (until there's a map)
+## The map
 
-- "Fight the Merfolk encounter" continues the saved run, or starts one with the red starter deck
-  and no relics.
-- Rewards go into the run when clicked. Continue picks the next node (saves) and starts the next
-  encounter.
+`run/MapGenerator.java`, following the design doc. All numbers are at the top of the file, to tune
+later.
+
+- 3 acts. Each act has 10 floors and then a boss. The act's plane is picked by the seed from the
+  planes that have encounter files.
+- Paths go up a 7-column grid, one column left, right or straight per floor, and never cross.
+  Every node leads to the boss.
+- Floor 1 is always a normal fight, floor 6 a treasure, floor 10 a rest site.
+- No elites before floor 4, and never two in a row. No two rest sites or markets in a row.
+- Other floors are drawn by weight (fight 45, event 22, elite 13, market 10, rest 10). A typical
+  path has about 4-5 fights and 0-1 elites, plus the boss.
+- Each fight gets an encounter from the act's plane: floors 1-3 of act 1 are easy, later fights
+  hard, elites elite, the boss boss. A tier the plane doesn't have comes from another plane,
+  then from the nearest tier, so the map works before all content exists.
+
+On the map screen, floors go bottom to top and you scroll with the mouse wheel or by dragging.
+The nodes you can go to next are lit. Fights show the enemy's colours (from its deck); elites
+and the boss show their name, and elites also their trait (the enemy's effects). Hover a node
+to see what it holds. The top bar stays visible. The map's look is themable (see
+themes/README.md).
+
+## In the viewer
+
+- The test build (and `MatchViewerApp run`) continues the saved run or starts one with the red
+  starter deck: at the start of its node (a fight starts again) or on the map.
+- Picking a node saves the run. Fights start at once. Rest sites, markets, events and treasure
+  are placeholder screens for now.
+- Rewards go into the run when clicked. Continue goes back to the map. After an act's boss the
+  next act starts; beating the act 3 boss wins the run.
+- `MatchViewerApp encounter <id>` still fights one encounter directly (with the run's deck).
 - Dev menu > Run:
   - new run (with or without the test relics)
   - load saved run (back to the start of its node)

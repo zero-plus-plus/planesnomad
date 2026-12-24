@@ -52,6 +52,7 @@ public final class RunTest {
             gritRules(dir.resolve("grit"));
             consumableSlots(dir.resolve("consumables"));
             randomness();
+            maps(dir.resolve("map"));
             fights(dir.resolve("fight"));
         } finally {
             deleteTree(dir);
@@ -342,6 +343,153 @@ public final class RunTest {
             "Shock", "Hill Giant"), List.of());
         check("Card rewards for a node are the same every time it's loaded",
             r1.rollCards(RunRandom.of("S", RunRandom.REWARDS, "a1-f2")).equals(r1.rollCards(RunRandom.of("S", RunRandom.REWARDS, "a1-f2"))));
+    }
+
+    // ------------------------------------------------------------------ maps
+
+    /** A pretend encounter list: plane "lorwyn" with easy, hard and elite enemies (no boss), "zendikar" with a boss. */
+    private static final MapGenerator.Encounters FAKE = new MapGenerator.Encounters() {
+        public List<String> planes() {
+            return List.of("lorwyn", "zendikar");
+        }
+
+        public List<String> ids(String plane, String tier) {
+            if (plane.equals("lorwyn")) {
+                return switch (tier) {
+                    case "easy" -> List.of("lorwyn/easy/a", "lorwyn/easy/b");
+                    case "hard" -> List.of("lorwyn/hard/c");
+                    case "elite" -> List.of("lorwyn/elite/d");
+                    default -> List.of();
+                };
+            }
+            return tier.equals("boss") ? List.of("zendikar/boss/z") : List.of();
+        }
+    };
+
+    private static void maps(Path dir) throws Exception {
+        ActMap m = MapGenerator.generate("K7QW2M9PXA", 1, FAKE);
+        check("Same seed and act: the same map", SaveStore.GSON.toJson(m).equals(SaveStore.GSON.toJson(MapGenerator.generate("K7QW2M9PXA", 1, FAKE))));
+        check("Another act or seed: another map", !SaveStore.GSON.toJson(m).equals(SaveStore.GSON.toJson(MapGenerator.generate("K7QW2M9PXA", 2, FAKE)))
+            && !SaveStore.GSON.toJson(m).equals(SaveStore.GSON.toJson(MapGenerator.generate("OTHER", 1, FAKE))));
+
+        int bad = 0;
+        List<String> problems = new ArrayList<>();
+        int pathFights = 0;
+        int pathElites = 0;
+        int paths = 0;
+        for (int i = 0; i < 300; i++) {
+            ActMap map = MapGenerator.generate("seed" + i, 1 + i % 3, FAKE);
+            String p = mapProblem(map);
+            if (p != null) {
+                bad++;
+                if (problems.size() < 3) problems.add("seed" + i + ": " + p);
+            }
+            // A random walk from the bottom to the boss: how many fights on a typical path?
+            java.util.Random walk = new java.util.Random(i);
+            List<ActMap.Node> options = map.choices("");
+            while (!options.isEmpty()) {
+                ActMap.Node n = options.get(walk.nextInt(options.size()));
+                if (n.kind() == ActMap.Kind.FIGHT) pathFights++;
+                if (n.kind() == ActMap.Kind.ELITE) pathElites++;
+                options = map.choices(n.id());
+            }
+            paths++;
+        }
+        System.out.println("    typical path: " + String.format("%.1f", pathFights / (double) paths) + " fights, "
+            + String.format("%.1f", pathElites / (double) paths) + " elites, + boss (design: about 4 + 1 + boss)");
+        check("300 maps follow the rules: 10 floors + boss; floor 1 fights, floor 6 treasure, floor 10 rest; "
+            + "no elite before floor 4 or twice in a row; paths don't cross; every node reachable and leads to the boss " + problems,
+            bad == 0);
+        check("Fights get enemies by tier (from another plane if the act's has none): floors 1-3 of act 1 easy, elites elite",
+            m.floor(1).stream().allMatch(n -> n.encounter().startsWith("lorwyn/easy/"))
+                && m.nodes().stream().filter(n -> n.kind() == ActMap.Kind.ELITE).allMatch(n -> n.encounter().equals("lorwyn/elite/d")));
+        check("A missing tier falls back (no lorwyn boss: the zendikar one)", m.boss().encounter().equals("zendikar/boss/z"));
+
+        // The session: moving on the map.
+        SaveStore store = new SaveStore(dir);
+        RunSession s = RunSession.start(store, new RunSession.NewRun("Red mage", "MAPSEED", 5, 0, List.of("Shock"), List.of(), List.of()), FAKE);
+        check("A new run starts before floor 1 of act 1's map", s.map() != null && s.map().act() == 1 && s.currentNode() == null
+            && s.choices().stream().allMatch(n -> n.floor() == 1));
+        boolean refused;
+        try {
+            s.enterMapNode(s.map().boss().id());
+            refused = false;
+        } catch (IllegalArgumentException e) {
+            refused = true;
+        }
+        check("A node that isn't connected can't be entered", refused);
+        ActMap.Node first = s.choices().get(0);
+        s.record(new RunChange.Gold(7));
+        s.enterMapNode(first.id());
+        RunState saved = store.loadRun().orElseThrow();
+        check("Entering a node saves: the node, floor 1, and the changes made before it", saved.node.equals(first.id())
+            && saved.floor == 1 && saved.gold == 7 && saved.map != null);
+        RunSession back = RunSession.resume(store).orElseThrow();
+        back.useEncounters(FAKE);
+        check("Loading keeps the same map and node", SaveStore.GSON.toJson(back.map()).equals(SaveStore.GSON.toJson(s.map()))
+            && back.currentNode().id().equals(first.id()));
+        // Walk to the boss.
+        while (s.currentNode().kind() != ActMap.Kind.BOSS) {
+            s.enterMapNode(s.choices().get(0).id());
+        }
+        check("The walk reaches the boss on floor 11", s.currentNode().floor() == 11 && s.choices().isEmpty() && !s.atFinalBoss());
+        ActMap act1 = s.map();
+        s.startNextAct();
+        saved = store.loadRun().orElseThrow();
+        check("Beating the boss starts act 2 on a new map, before its first floor", saved.act == 2 && saved.floor == 0
+            && saved.node.isEmpty() && saved.map.act() == 2 && !SaveStore.GSON.toJson(saved.map).equals(SaveStore.GSON.toJson(act1)));
+        s.startNextAct();
+        while (s.currentNode() == null || s.currentNode().kind() != ActMap.Kind.BOSS) {
+            s.enterMapNode(s.choices().get(0).id());
+        }
+        check("Act 3's boss is the final boss", s.atFinalBoss());
+
+        // A save from before maps: a map is made, the old placeholder node is dropped.
+        RunState old = sampleRun();
+        old.map = null;
+        old.node = "a1-f2";
+        store.saveRun(old);
+        RunSession oldRun = RunSession.resume(store).orElseThrow();
+        oldRun.useEncounters(FAKE);
+        check("A save without a map gets one (start of the act)", oldRun.map() != null && oldRun.saved().node.isEmpty()
+            && store.loadRun().orElseThrow().map != null);
+    }
+
+    /** What's wrong with a map, or null. */
+    private static String mapProblem(ActMap map) {
+        if (map.boss() == null || map.boss().floor() != MapGenerator.FLOORS + 1) return "no boss on floor 11";
+        if (map.floor(1).size() < 2) return "fewer than 2 starting nodes";
+        for (ActMap.Node n : map.nodes()) {
+            if (n.column() < 0 || n.column() >= map.columns()) return n.id() + " outside the grid";
+            if (n.floor() == 1 && n.kind() != ActMap.Kind.FIGHT) return n.id() + " floor 1 not a fight";
+            if (n.floor() == MapGenerator.TREASURE_FLOOR && n.kind() != ActMap.Kind.TREASURE) return n.id() + " not treasure";
+            if (n.floor() == MapGenerator.FLOORS && (n.kind() != ActMap.Kind.REST || !n.next().equals(List.of(map.boss().id())))) {
+                return n.id() + " floor 10 not a rest site leading to the boss";
+            }
+            if (n.kind() == ActMap.Kind.ELITE && n.floor() < MapGenerator.FIRST_ELITE_FLOOR) return n.id() + " elite too early";
+            if (n.kind() != ActMap.Kind.BOSS && n.next().isEmpty()) return n.id() + " leads nowhere";
+            if (n.floor() > 1 && map.parents(n.id()).isEmpty()) return n.id() + " can't be reached";
+            for (String to : n.next()) {
+                ActMap.Node t = map.node(to);
+                if (t == null || t.floor() != n.floor() + 1) return n.id() + " -> " + to + " skips a floor";
+                if (n.kind() == ActMap.Kind.ELITE && t.kind() == ActMap.Kind.ELITE) return n.id() + " elite twice in a row";
+                if (t.kind() != ActMap.Kind.BOSS && Math.abs(t.column() - n.column()) > 1) return n.id() + " -> " + to + " jumps columns";
+            }
+        }
+        // Crossing: a -> b and c -> d on the same floor with a < c but b > d.
+        for (ActMap.Node a : map.nodes()) {
+            for (ActMap.Node c : map.floor(a.floor())) {
+                if (c.column() <= a.column() || a.kind() == ActMap.Kind.BOSS) continue;
+                for (String b : a.next()) {
+                    for (String d : c.next()) {
+                        ActMap.Node nb = map.node(b);
+                        ActMap.Node nd = map.node(d);
+                        if (nb.kind() != ActMap.Kind.BOSS && nb.column() > nd.column()) return a.id() + " and " + c.id() + " paths cross";
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     // ------------------------------------------------------------------ fights from the run

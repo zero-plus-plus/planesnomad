@@ -30,10 +30,10 @@ import java.awt.Dimension;
  * "unlimited" / "mixed" play decks built from printings that match the test pictures
  * (Unlimited only, or Torment + Shadowmoor + Future Sight + Khans of Tarkir).
  * "play" (or "play-unlimited", "play-mixed"): you play the bottom deck yourself against the AI.
- * "encounter [id]" (or "run"): you fight an encounter from data/encounters (default
- * lorwyn/easy/merfolk-tidecaller) as part of a run: the saved run continues (saves/run.json), or a
- * new one starts with the red starter deck. Your deck, relics and consumables come from the run; the
- * reward screen adds to it, and Continue moves to the next node (and saves).
+ * "run" (or "encounter" alone): the saved run continues (saves/run.json) or a new one starts with
+ * the red starter deck: its node starts again, or the act's map is shown. Picking a node saves the
+ * run; fights use your deck, relics and consumables from the run, and the reward screen adds to it.
+ * "encounter <id>": fight that encounter from data/encounters directly, as part of the run.
  * "boards" shows the stress-test boards instead of a match (e.g. Krenko with 200 goblins),
  * frozen, to try piles and the right-click menu; the "Test boards" menu switches between them.
  */
@@ -100,6 +100,7 @@ public final class MatchViewerApp {
         String which = args.length > 0 ? args[0].toLowerCase() : "";
         if (args.length > 1) {
             startEncounterId = args[1];
+            explicitEncounter = true;
         }
         SwingUtilities.invokeLater(() -> {
             MatchViewerApp app = new MatchViewerApp(db);
@@ -131,6 +132,8 @@ public final class MatchViewerApp {
             frame.setTitle("Planesnomad - test boards (frozen, no play)");
             java.util.List<String> names = StressTest.boardNames();
             showBoard(names.get(names.size() - 1));
+        } else if (testDecks.equals("run") || testDecks.equals("encounter") && !explicitEncounter) {
+            continueRun();
         } else {
             startMatch();
         }
@@ -348,6 +351,8 @@ public final class MatchViewerApp {
     private com.planesnomad.encounter.EncounterLibrary encounters;
     /** "encounter <id>" on the command line. */
     private static String startEncounterId = com.planesnomad.match.Presets.FIRST_ENCOUNTER;
+    /** An encounter was named on the command line: fight it directly (no map). */
+    private static boolean explicitEncounter;
     /** Decides when the enemy speaks. */
     private BarkWatcher barks;
 
@@ -432,8 +437,7 @@ public final class MatchViewerApp {
         try {
             run = com.planesnomad.run.RunSession.start(store, new com.planesnomad.run.RunSession.NewRun("Red starter", "",
                 com.planesnomad.run.GritRule.STARTING_GRIT, 0, decks.cardList(com.planesnomad.match.Presets.STARTER_DECK),
-                relics, consumables));
-            run.enterNode(nodeId(1, 1), 1, 1);
+                relics, consumables), com.planesnomad.run.RunFights.encounters(encounters()));
             System.out.println("New run (seed " + run.saved().seed + ") saved to " + store.runFile().toAbsolutePath());
         } catch (java.io.IOException | com.planesnomad.run.SaveStore.SaveException e) {
             javax.swing.JOptionPane.showMessageDialog(frame, "Can't start a run: " + e.getMessage(), "Run",
@@ -443,9 +447,160 @@ public final class MatchViewerApp {
         return run;
     }
 
-    /** A node id until the map exists: act and floor. */
-    private static String nodeId(int act, int floor) {
-        return "a" + act + "-f" + floor;
+    // ------------------------------------------------------------------ the map
+
+    /** Continues the saved run (or starts one) where it was: its node from the start, or the map. */
+    private void continueRun() {
+        if (ensureRun() == null) {
+            startMatch();
+            return;
+        }
+        try {
+            run.useEncounters(com.planesnomad.run.RunFights.encounters(encounters()));
+        } catch (java.io.IOException e) {
+            javax.swing.JOptionPane.showMessageDialog(frame, "Can't save the run: " + e.getMessage(), "Run",
+                javax.swing.JOptionPane.ERROR_MESSAGE);
+        }
+        resumeNode();
+    }
+
+    /** The current node from its start: its fight or its screen; at the start of an act, the map. */
+    private void resumeNode() {
+        run.discardPending();
+        com.planesnomad.run.ActMap.Node node = run.currentNode();
+        if (node == null) {
+            showMap();
+        } else if (node.kind().isFight()) {
+            com.planesnomad.encounter.Encounter e = encounters().get(node.encounter());
+            if (e == null) {
+                javax.swing.JOptionPane.showMessageDialog(frame, "No encounter file for this fight: \"" + node.encounter()
+                    + "\"\n(data/encounters). The fight is skipped.", "Map", javax.swing.JOptionPane.WARNING_MESSAGE);
+                showMap();
+                return;
+            }
+            startEncounter(e);
+        } else {
+            showNodeScreen(node);
+        }
+    }
+
+    /** The act's map: pick the next node (which saves the run). */
+    private void showMap() {
+        if (runner != null) {
+            runner.stop();
+        }
+        runFight = false;
+        encounterBetweenFights();
+        view.showMap(run.map(), run.saved().node, run.saved().visitedNodes, this::nodeLabel, this::pickNode);
+        refreshRunInfo(true);
+        frame.setTitle("Planesnomad - act " + run.saved().act + " map (seed " + run.saved().seed + ")");
+    }
+
+    /** Leaves the fight's screen state for a screen between fights. */
+    private void encounterBetweenFights() {
+        view.setBetweenFights(true);
+        view.showBark(null);
+        barks = null;
+    }
+
+    private void pickNode(com.planesnomad.run.ActMap.Node n) {
+        try {
+            run.enterMapNode(n.id());
+        } catch (java.io.IOException | IllegalArgumentException e) {
+            javax.swing.JOptionPane.showMessageDialog(frame, "Can't go there: " + e.getMessage(), "Map",
+                javax.swing.JOptionPane.ERROR_MESSAGE);
+            showMap();
+            return;
+        }
+        resumeNode();
+    }
+
+    /** Rest sites, markets, events and treasure: placeholders until they are made. */
+    private void showNodeScreen(com.planesnomad.run.ActMap.Node n) {
+        if (runner != null) {
+            runner.stop();
+        }
+        runFight = false;
+        encounterBetweenFights();
+        refreshRunInfo(true);
+        String what = switch (n.kind()) {
+            case REST -> "Not made yet: here you will restore life or upgrade a card.";
+            case MARKET -> "Not made yet: here you will buy cards, relics and consumables with gold.";
+            case EVENT -> "Not made yet: here something happens, with choices.";
+            case TREASURE -> "Not made yet: here you will find a treasure.";
+            default -> "";
+        };
+        view.rewardScreen().setOnTake(null);
+        view.rewardScreen().setTakeCheck(null);
+        view.showRewards(n.kind().label(), what, java.util.List.of(), outcome -> afterNode());
+        frame.setTitle("Planesnomad - " + n.kind().label().toLowerCase(java.util.Locale.ROOT));
+    }
+
+    /** What the map shows about a node's enemy: name, colours (from its deck), trait (its effects). */
+    private com.planesnomad.gui.ui.MapScreen.NodeLabel nodeLabel(com.planesnomad.run.ActMap.Node n) {
+        if (n.encounter().isEmpty()) {
+            return com.planesnomad.gui.ui.MapScreen.NodeLabel.NONE;
+        }
+        return nodeLabels.computeIfAbsent(n.encounter(), id -> {
+            com.planesnomad.encounter.Encounter e = encounters().get(id);
+            if (e == null) {
+                return com.planesnomad.gui.ui.MapScreen.NodeLabel.NONE;
+            }
+            return new com.planesnomad.gui.ui.MapScreen.NodeLabel(e.name(), deckColors(e.deckLines()),
+                String.join(", ", e.enemy().commandCards()));
+        });
+    }
+
+    private final java.util.Map<String, com.planesnomad.gui.ui.MapScreen.NodeLabel> nodeLabels = new java.util.HashMap<>();
+
+    /** The colours of a deck's spells, as WUBRG letters (C if only colourless). */
+    private static String deckColors(java.util.List<String> lines) {
+        boolean[] has = new boolean[5];
+        boolean any = false;
+        for (String line : lines) {
+            String name = line.trim().replaceFirst("^\\d+\\s+", "").replaceFirst("\\|.*$", "").trim();
+            forge.item.PaperCard c = name.isEmpty() ? null : forge.StaticData.instance().getCommonCards().getCard(name);
+            if (c == null || c.getRules().getType().isLand()) {
+                continue;
+            }
+            any = true;
+            forge.card.ColorSet cs = c.getRules().getColor();
+            has[0] |= cs.hasWhite();
+            has[1] |= cs.hasBlue();
+            has[2] |= cs.hasBlack();
+            has[3] |= cs.hasRed();
+            has[4] |= cs.hasGreen();
+        }
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < 5; i++) {
+            if (has[i]) {
+                out.append("WUBRG".charAt(i));
+            }
+        }
+        return out.length() == 0 && any ? "C" : out.toString();
+    }
+
+    /**
+     * Leaving a node (Continue): back to the map. After an act's boss, the next act starts on its
+     * own map; after the last act's boss, the run is won.
+     */
+    private void afterNode() {
+        com.planesnomad.run.ActMap.Node node = run.currentNode();
+        if (node != null && node.kind() == com.planesnomad.run.ActMap.Kind.BOSS) {
+            if (run.atFinalBoss()) {
+                String boss = encounter != null ? encounter.name() : "the last boss";
+                endRun(com.planesnomad.run.Profile.Result.WON, boss);
+                return;
+            }
+            try {
+                run.startNextAct();
+            } catch (java.io.IOException e) {
+                javax.swing.JOptionPane.showMessageDialog(frame, "Can't save the run: " + e.getMessage(), "Run",
+                    javax.swing.JOptionPane.ERROR_MESSAGE);
+                return;
+            }
+        }
+        showMap();
     }
 
     /** The match against an encounter with your side from the run (null if there's no usable run). */
@@ -467,7 +622,7 @@ public final class MatchViewerApp {
 
     /** The run's numbers for the top bar; with {@code items}, its relics and consumables too (between fights). */
     private void refreshRunInfo(boolean items) {
-        if (!runFight || run == null) {
+        if (run == null || !runFight && !view.isBetweenFights()) {
             view.setRunInfo(null);
             return;
         }
@@ -490,7 +645,9 @@ public final class MatchViewerApp {
 
     /** A run fight ended: grit rule, lasting changes, then rewards (won) or the defeat screen. */
     private void runFightEnded(com.planesnomad.gui.model.MatchSnapshot s, boolean won) {
-        boolean boss = encounter.tier() == com.planesnomad.encounter.Encounter.Tier.BOSS;
+        com.planesnomad.run.ActMap.Node at = run.currentNode();
+        boolean boss = encounter.tier() == com.planesnomad.encounter.Encounter.Tier.BOSS
+            || at != null && at.kind() == com.planesnomad.run.ActMap.Kind.BOSS;
         var result = new com.planesnomad.run.GritRule.FightResult(won, encounter.name(), boss,
             s.you().startingLife(), s.you().life(), ledger != null && ledger.thresholdReached());
         java.util.List<com.planesnomad.run.RunChange> lasting = ledger == null ? java.util.List.of() : ledger.changes();
@@ -512,28 +669,9 @@ public final class MatchViewerApp {
                 if (over) {
                     endRun(com.planesnomad.run.Profile.Result.LOST, encounter.name());
                 } else {
-                    nextNode();
+                    afterNode();
                 }
             });
-    }
-
-    /** Continue: the next node is chosen, which saves the run; then its fight starts (no map yet). */
-    private void nextNode() {
-        try {
-            run.enterNextFloor(nodeId(run.saved().act, run.saved().floor + 1));
-        } catch (java.io.IOException e) {
-            javax.swing.JOptionPane.showMessageDialog(frame, "Can't save the run: " + e.getMessage(), "Run",
-                javax.swing.JOptionPane.ERROR_MESSAGE);
-            return;
-        }
-        // Until there is a map: the next fight is the next encounter file (the same one if there's only one).
-        java.util.List<com.planesnomad.encounter.Encounter> all = encounters().all();
-        com.planesnomad.encounter.Encounter next = encounter;
-        if (!all.isEmpty()) {
-            int i = all.indexOf(encounter);
-            next = all.get((i + 1) % all.size());
-        }
-        startEncounter(next);
     }
 
     /** The run ended: into past runs, run.json removed; offers a new run. */
@@ -545,7 +683,7 @@ public final class MatchViewerApp {
                     + ", act " + summary.act() + ", floor " + summary.floor() + ", " + summary.deckSize() + " cards).\n"
                     + "It is kept in saves/profile.json. Start a new run?", "Run over", javax.swing.JOptionPane.YES_NO_OPTION);
             if (choice == javax.swing.JOptionPane.YES_OPTION && newRun(false) != null) {
-                startEncounter(encounter != null ? encounter : encounters().get(com.planesnomad.match.Presets.FIRST_ENCOUNTER));
+                showMap();
             }
         } catch (java.io.IOException e) {
             javax.swing.JOptionPane.showMessageDialog(frame, "Can't save: " + e.getMessage(), "Run",
@@ -558,19 +696,18 @@ public final class MatchViewerApp {
         JMenu menu = new JMenu("Run (saves/run.json)");
         JMenuItem fresh = new JMenuItem("New run (starter deck, no relics)");
         fresh.addActionListener(a -> {
-            if (newRun(false) != null) startEncounter(encounters().get(com.planesnomad.match.Presets.FIRST_ENCOUNTER));
+            if (newRun(false) != null) showMap();
         });
         menu.add(fresh);
         JMenuItem test = new JMenuItem("New run with the test relics and consumable");
         test.addActionListener(a -> {
-            if (newRun(true) != null) startEncounter(encounters().get(com.planesnomad.match.Presets.FIRST_ENCOUNTER));
+            if (newRun(true) != null) showMap();
         });
         menu.add(test);
         JMenuItem cont = new JMenuItem("Load saved run (back to the start of its node)");
         cont.addActionListener(a -> {
             run = null;
-            if (ensureRun() != null) startEncounter(encounter != null ? encounter
-                : encounters().get(com.planesnomad.match.Presets.FIRST_ENCOUNTER));
+            continueRun();
         });
         menu.add(cont);
         menu.addSeparator();
@@ -663,7 +800,7 @@ public final class MatchViewerApp {
             RewardOffers.roll(e.rewards(), forRun
                 ? com.planesnomad.run.RunRandom.of(run.saved().seed, com.planesnomad.run.RunRandom.REWARDS, run.saved().node)
                 : new java.util.Random()),
-            forRun ? outcome -> nextNode() : outcome -> {
+            forRun ? outcome -> afterNode() : outcome -> {
                 // No run layer yet: report what was taken. Later this goes into the run's state.
                 String took = outcome.gold() + " gold"
                     + outcome.cards().stream().map(c -> ", " + c.name()).reduce("", String::concat)
@@ -746,6 +883,7 @@ public final class MatchViewerApp {
             }));
         }
         fightHandled = false;
+        view.setBetweenFights(false);
         com.planesnomad.run.FightLedger fightLedger = ledger;
         view.setHumanBridge(bridge);
         view.hideRewards();

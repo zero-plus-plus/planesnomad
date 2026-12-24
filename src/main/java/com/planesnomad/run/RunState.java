@@ -24,7 +24,9 @@ public final class RunState {
     public int act = 1;
     /** Floor within the act (0 = not on the map yet). */
     public int floor = 0;
-    /** Where the run is on the map: the id of the current node ("" = not on the map yet). */
+    /** The current act's map (made from the seed when the act starts, then kept). */
+    public ActMap map;
+    /** Where the run is on the map: the id of the current node ("" = start of the act, no node yet). */
     public String node = "";
     /** Every node visited so far, in order. */
     public List<String> visitedNodes = new ArrayList<>();

@@ -74,6 +74,28 @@ public final class RunFights {
         forge.util.MyRandom.setRandom(new java.util.Random());
     }
 
+    /** The encounter files as the map generator's source of enemies (by plane and tier). */
+    public static MapGenerator.Encounters encounters(com.planesnomad.encounter.EncounterLibrary lib) {
+        return new MapGenerator.Encounters() {
+            public List<String> planes() {
+                java.util.TreeSet<String> out = new java.util.TreeSet<>();
+                lib.all().forEach(e -> out.add(e.plane()));
+                return List.copyOf(out);
+            }
+
+            public List<String> ids(String plane, String tier) {
+                List<String> out = new ArrayList<>();
+                for (Encounter e : lib.all()) {
+                    if (e.plane().equals(plane) && e.tier().name().equalsIgnoreCase(tier)) {
+                        out.add(e.id());
+                    }
+                }
+                java.util.Collections.sort(out);
+                return out;
+            }
+        };
+    }
+
     /** The player's grit-threshold change for a fight: the run's, its relics' and the encounter's. */
     public static int gritThresholdOffset(RunState run, Encounter e) {
         return modifiers(run).gritThresholdOffset() + (e == null ? 0 : e.playerGritThreshold());

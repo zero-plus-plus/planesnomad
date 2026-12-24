@@ -84,6 +84,10 @@ popup.text        = #E8E4D8        # text color on it (where text is drawn on th
 | `reward.backdrop` | dims the board behind the reward screen (after a won fight) | plain fill with alpha |
 | `reward` | the reward screen's panel; `reward.text` = title color | `slice` frame |
 | `reward.item`, `reward.item.hover`, `reward.item.claimed` | one reward row (gold, card choice, relic) | `slice` |
+| `map.backdrop` | behind the act's map (covers the board between nodes) | plain fill |
+| `map` | the map's panel; `map.text` = title color | `slice` frame or `cover` picture (parchment) |
+| `map.node`, `map.node.reachable`, `map.node.hover`, `map.node.visited`, `map.node.current` | a map node: out of reach now, can go next, under the mouse, passed, where you are | `stretch` round picture |
+| `map.tooltip` | the box shown when hovering a map node | `slice` |
 | `badge.target` | "TARGET" on a card or portrait that a stack item aims at, and the "→ Grizzly Bears" line on stack cards (arrows and crosshairs use `color.you` / `color.enemy`) | small `slice` pill |
 | `tag` | "Ability" / "Trigger" labels on the stack | |
 | `button`, `button.hover`, `button.pressed`, `button.disabled` | top bar buttons | four pictures of the same size, `slice` |
@@ -102,6 +106,8 @@ All settings are listed with their built-in values in `themes/default/theme.prop
 - `icon.history.<kind>`: a picture replacing a history symbol (square, transparent background). Kinds: cast, ability, trigger, land, attack, block, death, exile, bounce, tokens, damage, gameEnd
 - `icon.collapse`, `icon.expand`: the top bar's arrow buttons
 - `icon.reward.gold`, `icon.reward.cards`: pictures for the gold and card rewards (default: a drawn coin, the offered cards fanned); `icon.reward.relic` is drawn behind a relic reward's own icon
+- `icon.map.fight`, `icon.map.elite`, `icon.map.rest`, `icon.map.market`, `icon.map.event`, `icon.map.treasure`, `icon.map.boss`: map node pictures (default: drawn symbols); fight nodes also get a ring in the enemy's colours
+- `color.mapPath`, `color.mapPathTaken`: map paths not taken (dotted) and the path taken so far
 - `icon.topbar.grit`, `icon.topbar.gold`: small pictures before the run's grit and gold in the top bar (default: none, the numbers are text in `color.grit` / `color.gold`)
 - `icon.phase.<phase>`: the phase column's icons. Phases: upkeep, draw, main1, combatBegin, attackers, blockers, firstStrike, damage, combatEnd, main2, end, cleanup (firstStrike and cleanup only appear while they happen). Draw them in white or light colors: they are shown dim, gold (stop) or on the player's color (now)
 

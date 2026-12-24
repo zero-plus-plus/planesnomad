@@ -41,7 +41,9 @@ public final class Skin {
         "table.you", "table.enemy", "hand", "panel", "column", "topbar", "popup", "stack",
         "badge.life", "badge.count", "badge.selected", "badge.target", "tag",
         "button", "button.hover", "button.pressed", "button.disabled", "relic.slot", "relic.frame", "consumable.frame", "consumable.empty", "inspect", "prompt", "phases", "choice",
-        "reward.backdrop", "reward", "reward.item", "reward.item.hover", "reward.item.claimed", "bubble");
+        "reward.backdrop", "reward", "reward.item", "reward.item.hover", "reward.item.claimed", "bubble",
+        "map.backdrop", "map", "map.node", "map.node.reachable", "map.node.hover", "map.node.visited",
+        "map.node.current", "map.tooltip");
 
     /**
      * Built-in look per element, from the theme's colors (so changing e.g. color.panel changes
@@ -73,6 +75,14 @@ public final class Skin {
             case "reward.item" -> new Base(Theme.blend(Theme.PANEL, Color.WHITE, 0.06), Theme.PANEL_EDGE, 1, 8);
             case "reward.item.hover" -> new Base(Theme.blend(Theme.PANEL, Color.WHITE, 0.14), Theme.ACCENT, 1.5, 8);
             case "reward.item.claimed" -> new Base(Theme.blend(Theme.PANEL, Color.BLACK, 0.25), Theme.PANEL_EDGE, 1, 8);
+            case "map.backdrop" -> new Base(Theme.blend(Theme.PANEL, Color.BLACK, 0.35), null, 0, 0);
+            case "map" -> new Base(Theme.blend(Theme.PANEL, Theme.TABLE, 0.45), Theme.PANEL_EDGE, 2, 12);
+            case "map.node" -> new Base(Theme.blend(Theme.PANEL, Color.WHITE, 0.08), Theme.blend(Theme.PANEL_EDGE, Color.WHITE, 0.2), 1.5, -1);
+            case "map.node.reachable" -> new Base(Theme.blend(Theme.PANEL, Color.WHITE, 0.14), Theme.ACCENT, 2.5, -1);
+            case "map.node.hover" -> new Base(Theme.blend(Theme.PANEL, Color.WHITE, 0.22), Theme.ACCENT.brighter(), 3, -1);
+            case "map.node.visited" -> new Base(Theme.blend(Theme.PANEL, Color.BLACK, 0.2), Theme.MAP_PATH_TAKEN, 2, -1);
+            case "map.node.current" -> new Base(Theme.blend(Theme.PANEL, Color.WHITE, 0.12), Theme.ACCENT, 3, -1);
+            case "map.tooltip" -> new Base(new Color(14, 16, 21, 240), Theme.PANEL_EDGE, 1, 6);
             case "choice" -> new Base(new Color(10, 12, 16, 225), Theme.ACCENT, 2, 10);
             case "phases" -> new Base(Theme.blend(Theme.PANEL, Color.BLACK, 0.15), Theme.PANEL_EDGE, 0, 0);
             case "prompt" -> new Base(Theme.PANEL, Theme.ACCENT, 2, 8);

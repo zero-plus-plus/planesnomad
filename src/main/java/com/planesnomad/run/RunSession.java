@@ -34,6 +34,19 @@ public final class RunSession {
     private int fightGrit;
     /** The result of this node's fight, for {@link #isOver} (a lost boss fight ends the run). */
     private GritRule.FightResult lastFight;
+    /** Where the enemies for new maps come from. */
+    private MapGenerator.Encounters encounters = NO_ENCOUNTERS;
+
+    /** No encounter files: maps get no enemies (tests). */
+    public static final MapGenerator.Encounters NO_ENCOUNTERS = new MapGenerator.Encounters() {
+        public List<String> planes() {
+            return List.of();
+        }
+
+        public List<String> ids(String plane, String tier) {
+            return List.of();
+        }
+    };
 
     private RunSession(SaveStore store, Profile profile, RunState saved) {
         this.store = store;
@@ -55,8 +68,17 @@ public final class RunSession {
         }
     }
 
-    /** Starts a new run and saves it right away (replacing a run in progress, if any). */
+    /** Starts a new run without encounter files for its maps (tests). */
     public static RunSession start(SaveStore store, NewRun setup) throws IOException, SaveStore.SaveException {
+        return start(store, setup, NO_ENCOUNTERS);
+    }
+
+    /**
+     * Starts a new run and saves it right away (replacing a run in progress, if any): act 1's map
+     * is made from the seed, and the player stands before its first floor.
+     */
+    public static RunSession start(SaveStore store, NewRun setup, MapGenerator.Encounters encounters)
+            throws IOException, SaveStore.SaveException {
         Profile profile = store.loadProfile();
         RunState run = new RunState();
         run.character = setup.character() == null ? "" : setup.character();
@@ -68,11 +90,14 @@ public final class RunSession {
         run.consumables.addAll(setup.consumables());
         run.history.add(new RunEvent(run.act, run.floor, run.node, "start",
             "Started a run" + (run.character.isEmpty() ? "" : " as " + run.character) + " (seed " + run.seed + ")"));
+        run.map = MapGenerator.generate(run.seed, run.act, encounters);
         store.saveRun(run);
         if (!run.character.isEmpty() && profile.unlockedCharacters.add(run.character)) {
             store.saveProfile(profile);
         }
-        return new RunSession(store, profile, run);
+        RunSession s = new RunSession(store, profile, run);
+        s.encounters = encounters;
+        return s;
     }
 
     /** The saved run, back at the start of its node; empty if there is none. */
@@ -92,6 +117,74 @@ public final class RunSession {
             sb.append(chars.charAt(random.nextInt(chars.length())));
         }
         return sb.toString();
+    }
+
+    /**
+     * Where new maps get their enemies; also makes the current act's map if the save has none
+     * (a run saved before maps existed). Saves if it made one.
+     */
+    public void useEncounters(MapGenerator.Encounters e) throws IOException {
+        encounters = e == null ? NO_ENCOUNTERS : e;
+        if (saved.map == null || saved.map.act() != saved.act) {
+            saved.map = MapGenerator.generate(saved.seed, saved.act, encounters);
+            if (saved.map.node(saved.node) == null) {
+                saved.node = "";   // an old placeholder node id: start of the act
+            }
+            store.saveRun(saved);
+        }
+    }
+
+    /** The current act's map (null only before {@link #useEncounters} for an old save). */
+    public ActMap map() {
+        return saved.map;
+    }
+
+    /** The current map node, or null at the start of an act. */
+    public ActMap.Node currentNode() {
+        return saved.map == null ? null : saved.map.node(saved.node);
+    }
+
+    /** The nodes the player can go to next. */
+    public List<ActMap.Node> choices() {
+        return saved.map == null ? List.of() : saved.map.choices(saved.node);
+    }
+
+    /**
+     * The player picked the next node on the map: this node's changes are saved with the move
+     * ({@link #enterNode}).
+     *
+     * @throws IllegalArgumentException if that node can't be reached from here
+     */
+    public ActMap.Node enterMapNode(String nodeId) throws IOException {
+        ActMap.Node n = saved.map == null ? null : saved.map.node(nodeId);
+        if (n == null || choices().stream().noneMatch(c -> c.id().equals(nodeId))) {
+            throw new IllegalArgumentException("Node " + nodeId + " can't be reached from " + (saved.node.isEmpty() ? "the start" : saved.node));
+        }
+        enterNode(nodeId, saved.act, n.floor());
+        return n;
+    }
+
+    /** True when the current node is the act's boss and it's the last act. */
+    public boolean atFinalBoss() {
+        ActMap.Node n = currentNode();
+        return n != null && n.kind() == ActMap.Kind.BOSS && saved.act >= MapGenerator.ACTS;
+    }
+
+    /**
+     * After beating an act's boss: this node's changes are saved, and the next act starts on its
+     * new map (made from the seed), before its first floor.
+     */
+    public void startNextAct() throws IOException {
+        RunState next = commitPending();
+        next.act = saved.act + 1;
+        next.floor = 0;
+        next.node = "";
+        next.map = MapGenerator.generate(next.seed, next.act, encounters);
+        next.history.add(new RunEvent(next.act, 0, "", "act", "Act " + next.act + " begins"
+            + (next.map.plane().isEmpty() ? "" : " (" + next.map.plane() + ")")));
+        store.saveRun(next);
+        store.saveProfile(profile);
+        saved = next;
     }
 
     public void setGritRule(GritRule rule) {

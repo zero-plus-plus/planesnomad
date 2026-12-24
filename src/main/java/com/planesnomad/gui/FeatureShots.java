@@ -119,6 +119,38 @@ public final class FeatureShots {
             v.setRunInfo(new com.planesnomad.gui.ui.TopBar.RunInfo(4, 25, 1, 2, null));
             v.showRewards("Defeat", "Merfolk Tidecaller won. You lost 1 grit. 4 grit left.", List.of(), o -> { });
         });
+        // 5. The act's map: at the start, part way (path taken, choices lit), an elite hovered.
+        var lib = EncounterLibrary.load(forge.StaticData.instance().getCommonCards());
+        com.planesnomad.run.ActMap map = com.planesnomad.run.MapGenerator.generate("K7QW2M9PXA", 1,
+            com.planesnomad.run.RunFights.encounters(lib));
+        java.util.function.Function<com.planesnomad.run.ActMap.Node, com.planesnomad.gui.ui.MapScreen.NodeLabel> labels = n -> {
+            var e = lib.get(n.encounter());
+            return e == null ? com.planesnomad.gui.ui.MapScreen.NodeLabel.NONE
+                : new com.planesnomad.gui.ui.MapScreen.NodeLabel(e.name(), n.kind() == com.planesnomad.run.ActMap.Kind.ELITE ? "UB" : "U",
+                    n.kind() == com.planesnomad.run.ActMap.Kind.ELITE ? "Counters your first spell each turn" : "");
+        };
+        // A path up to floor 5.
+        List<String> path = new ArrayList<>();
+        List<com.planesnomad.run.ActMap.Node> options = map.choices("");
+        while (path.size() < 5) {
+            com.planesnomad.run.ActMap.Node n = options.get(options.size() / 2);
+            path.add(n.id());
+            options = map.choices(n.id());
+        }
+        String at = path.get(path.size() - 1);
+        render(out, "map-start", end, images, v -> {
+            v.showMap(map, "", List.of(), labels, n -> { });
+            v.setRunInfo(new com.planesnomad.gui.ui.TopBar.RunInfo(5, 0, 1, 0, List.of()));
+        });
+        render(out, "map-midway", end, images, v -> {
+            v.showMap(map, at, path, labels, n -> { });
+            v.setRunInfo(new com.planesnomad.gui.ui.TopBar.RunInfo(4, 61, 1, 5, List.of()));
+        });
+        render(out, "map-top", end, images, v -> {
+            v.showMap(map, at, path, labels, n -> { });
+            v.setRunInfo(new com.planesnomad.gui.ui.TopBar.RunInfo(4, 61, 1, 5, List.of()));
+            v.mapScreen().scrollToFloor(10);
+        });
         System.exit(0);
     }
 
@@ -196,7 +228,7 @@ public final class FeatureShots {
         }
     }
 
-    private static final class NoControls implements TopBar.Controls {
+    static final class NoControls implements TopBar.Controls {
         @Override public void setPaused(boolean value) { }
         @Override public void step() { }
         @Override public void setSpeed(double value) { }

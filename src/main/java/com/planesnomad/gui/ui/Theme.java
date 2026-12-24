@@ -37,6 +37,9 @@ public final class Theme {
     public static Color LIFE = new Color(0xE0605A);
     public static Color GRIT = new Color(0xD98C5F);
     public static Color GOLD = new Color(0xE3B341);
+    /** Map paths not taken, and the path taken so far. */
+    public static Color MAP_PATH = new Color(0x6B7480);
+    public static Color MAP_PATH_TAKEN = new Color(0xC9B27A);
 
     // Card states
     public static Color ATTACKING = new Color(0xFF6B4A);
@@ -85,6 +88,8 @@ public final class Theme {
         LIFE = t.color("color.life", new Color(0xE0605A));
         GRIT = t.color("color.grit", new Color(0xD98C5F));
         GOLD = t.color("color.gold", new Color(0xE3B341));
+        MAP_PATH = t.color("color.mapPath", new Color(0x6B7480));
+        MAP_PATH_TAKEN = t.color("color.mapPathTaken", new Color(0xC9B27A));
         ATTACKING = t.color("color.attacking", new Color(0xFF6B4A));
         BLOCKING = t.color("color.blocking", new Color(0x58A6FF));
         DAMAGE = t.color("color.damage", new Color(0xFF3B30));

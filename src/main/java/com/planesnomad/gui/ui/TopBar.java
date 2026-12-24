@@ -247,10 +247,11 @@ public final class TopBar extends JPanel {
     /**
      * @param run the run's grit, gold and floor; null when there is no run (a test match): hidden
      */
+    /** @param s the match, or null between fights (only the run's part is shown) */
     public void update(MatchSnapshot s, RunInfo run) {
         List<RelicSnapshot> relics = new ArrayList<>();
         List<RelicSnapshot> consumables = new ArrayList<>();
-        for (RelicSnapshot r : run != null && run.items() != null ? run.items() : s.you().relics()) {
+        for (RelicSnapshot r : run != null && run.items() != null ? run.items() : s != null ? s.you().relics() : List.<RelicSnapshot>of()) {
             (r.kind() == Kind.CONSUMABLE ? consumables : relics).add(r);
         }
         relicRow.removeAll();
@@ -275,15 +276,16 @@ public final class TopBar extends JPanel {
         floor.setVisible(run != null);
         if (run != null) {
             grit.setText("Grit " + run.grit());
-            grit.setToolTipText("Grit left in this run: losing a fight costs grit; at 0 the run ends");
+            grit.setToolTipText("Grit left in this run: dropping to half life costs 1 (never the last), losing a fight costs 1;"
+                + " at 0 the run ends. Losing to a boss ends it at once.");
             gold.setText("Gold " + run.gold());
             gold.setToolTipText("Gold");
-            floor.setText("Act " + run.act() + " · Floor " + run.floor());
+            floor.setText(run.floor() <= 0 ? "Act " + run.act() : "Act " + run.act() + " · Floor " + run.floor());
             floor.setToolTipText("Where the run is");
         }
 
-        String statusText = s.finished()
-            ? "Turn " + s.turn() + " · " + s.result()
+        String statusText = s == null ? ""
+            : s.finished() ? "Turn " + s.turn() + " · " + s.result()
             : "Turn " + s.turn() + " · " + s.activePlayer() + " · " + s.phase();
         if (!statusText.equals(status.getText())) {
             status.setText(statusText);
@@ -291,7 +293,12 @@ public final class TopBar extends JPanel {
             status.setPreferredSize(null);   // measure the new text (phase names differ in length)
             revalidate();
         }
-        newMatch.setEnabled(s.finished());
+        newMatch.setEnabled(s != null && s.finished());
+        // Between fights there is no match to pause, step or restart.
+        for (JComponent c : new JComponent[] {pause, step, speed, revealHand, newMatch}) {
+            c.setVisible(s != null);
+        }
+        status.setVisible(s != null);
         relicRow.revalidate();
         relicRow.repaint();
     }
